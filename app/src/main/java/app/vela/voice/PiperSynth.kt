@@ -428,7 +428,6 @@ class PiperSynth @Inject constructor(
             // "Starting navigation" on a slow head unit is one of these (2026-10-03). Lengths only.
             val firstAudio = if (line.renderStarted > 0) playAt - line.renderStarted else 0L
             Log.i(TAG, "speak: waited $waited ms, ${if (line.fromPrepared) "prepared" else "first audio after $firstAudio ms, all rendered in ${line.renderMs.coerceAtLeast(firstAudio)} ms, ${line.storedPhrases} phrases stored"}, ${line.text.length} chars")
-            app.vela.diag.TripNote.add("voice: waited $waited ms, ${if (line.fromPrepared) "ready ahead" else "first sound after $firstAudio ms"}, ${line.text.length} letters")
             val rate = line.sampleRate
             // A car app that takes Vela's voice plays the line on the car's directions channel
             // (CarVoiceHandoff); what it stops taking plays here.
@@ -464,8 +463,6 @@ class PiperSynth @Inject constructor(
                 else -> ", the car app stopped taking it mid-line"
             }
             Log.i(TAG, "spoke ${"%.1f".format(line.made / rate.toFloat())}s audio (${if (line.fromPrepared) "prepared" else "streamed"}) in ${line.renderMs.coerceAtLeast(0)}ms, waited for audio $starvedMs ms mid-line$where")
-            // A shared trip shows a line that stopped mid-way for its next phrase (#795).
-            if (starvedMs >= STARVE_NOTE_MS) app.vela.diag.TripNote.add("voice: paused $starvedMs ms mid-line waiting for its next phrase")
             // Derived from the voice itself, so it is not in the backup rules.
             line.levelKey?.let { key ->
                 val level = levelFor(key)
@@ -520,6 +517,7 @@ class PiperSynth @Inject constructor(
     private fun render(engine: OfflineTts, frag: String, sid: Int, spd: Float): Pair<FloatArray, Int> {
         val fragText = if (frag.lastOrNull()?.isLetterOrDigit() == true) "$frag;" else frag
         val a = engine.generate(text = fragText, sid = sid, speed = spd)
+            ?: return FloatArray(0) to (engine.sampleRate().takeIf { it > 0 } ?: 22050)
         return a.samples to a.sampleRate
     }
 

@@ -33,33 +33,7 @@ internal fun MapSettingsScreen(onBack: () -> Unit, homeSet: Boolean = false) {
         // The top focusable control: Back routes its DOWN here, UP from here goes back to Back.
         LiveTrafficRow(switchModifier = topRow)
         GroupDivider()
-        ToggleRow(
-            label = stringResource(R.string.settings_transit_layer),
-            checked = app.vela.ui.TransitLayer.on.value,
-            onCheckedChange = { app.vela.ui.TransitLayer.set(context, it) },
-            hint = stringResource(R.string.settings_transit_layer_hint),
-        )
-        // Which kinds of line (discussion #648). Shown only while the lines are on.
-        if (app.vela.ui.TransitLayer.on.value) {
-            ToggleRow(
-                label = stringResource(R.string.settings_transit_lines_metro),
-                checked = app.vela.ui.TransitLayer.metro.value,
-                onCheckedChange = { app.vela.ui.TransitLayer.setMetro(context, it) },
-            )
-            ToggleRow(
-                label = stringResource(R.string.settings_transit_lines_trains),
-                checked = app.vela.ui.TransitLayer.trains.value,
-                onCheckedChange = { app.vela.ui.TransitLayer.setTrains(context, it) },
-            )
-        }
-        GroupDivider()
-        ToggleRow(
-            label = stringResource(R.string.settings_bike_share_layer),
-            checked = app.vela.ui.BikeShareLayer.on.value,
-            onCheckedChange = { app.vela.ui.BikeShareLayer.set(context, it) },
-            hint = stringResource(R.string.settings_bike_share_layer_hint),
-        )
-        GroupDivider()
+
         ToggleRow(
             label = stringResource(R.string.settings_topography),
             checked = app.vela.ui.Topography.on.value,
@@ -73,15 +47,6 @@ internal fun MapSettingsScreen(onBack: () -> Unit, homeSet: Boolean = false) {
             onCheckedChange = { app.vela.ui.LayersButton.set(context, it) },
             hint = stringResource(R.string.settings_layers_button_hint),
         )
-        GroupDivider()
-        ToggleRow(
-            label = stringResource(R.string.settings_parking_button),
-            checked = app.vela.ui.ParkingButton.on.value,
-            onCheckedChange = { app.vela.ui.ParkingButton.set(context, it) },
-            hint = stringResource(R.string.settings_parking_button_hint),
-        )
-        GroupDivider()
-        AutoParkingRows()
         GroupDivider()
         ToggleRow(
             label = stringResource(R.string.settings_smooth_zoom),
@@ -254,51 +219,3 @@ private fun StartViewRows(homeSet: Boolean) {
     Hint(stringResource(R.string.settings_start_view_hint))
 }
 
-/** "Save where I park" and its Bluetooth option (AutoParking). The Bluetooth option asks for
- *  Nearby devices (Android 12 and up), then for location all the time (Android 10 and up; from
- *  11 the system shows its settings page for that). Nearby devices refused leaves it off;
- *  location all the time refused leaves it on, saving only when Vela saw the drive. */
-@Composable
-private fun AutoParkingRows() {
-    val context = LocalContext.current
-    val ap = app.vela.ui.AutoParking
-    fun granted(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(context, p) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-    val background = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { ap.setBluetooth(context, true) }
-    fun askBackground() {
-        if (android.os.Build.VERSION.SDK_INT >= 29 && !granted(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-            background.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        } else {
-            ap.setBluetooth(context, true)
-        }
-    }
-    val nearby = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { ok ->
-        if (ok) askBackground()
-        else android.widget.Toast.makeText(context, R.string.settings_auto_parking_bt_denied, android.widget.Toast.LENGTH_LONG).show()
-    }
-    ToggleRow(
-        label = stringResource(R.string.settings_auto_parking),
-        checked = ap.on.value,
-        onCheckedChange = { ap.set(context, it) },
-        hint = stringResource(R.string.settings_auto_parking_hint),
-    )
-    if (ap.on.value) {
-        ToggleRow(
-            label = stringResource(R.string.settings_auto_parking_bt),
-            checked = ap.bluetooth.value,
-            onCheckedChange = { on ->
-                when {
-                    !on -> ap.setBluetooth(context, false)
-                    android.os.Build.VERSION.SDK_INT >= 31 && !granted(android.Manifest.permission.BLUETOOTH_CONNECT) ->
-                        nearby.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
-                    else -> askBackground()
-                }
-            },
-            hint = stringResource(R.string.settings_auto_parking_bt_hint),
-        )
-    }
-}

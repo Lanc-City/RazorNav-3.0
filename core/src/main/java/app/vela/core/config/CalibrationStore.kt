@@ -215,7 +215,7 @@ class CalibrationStore @Inject constructor(
             // with none is absent, so a bad entry keeps the compiled colors.
             val remoteLineColors = (o["transitLineColors"] as? JsonObject)?.mapNotNull { (agency, v) ->
                 val lines = (v as? JsonObject)?.mapNotNull { (line, c) ->
-                    (c as? JsonPrimitive)?.content?.takeIf { line.isNotBlank() && app.vela.core.data.transit.LineColors.parse(it) != null }?.let { line to it }
+                    (c as? JsonPrimitive)?.content?.takeIf { line.isNotBlank() && it.isNotBlank() }?.let { line to it }
                 }?.toMap()
                 if (agency.isNotBlank() && !lines.isNullOrEmpty()) agency to lines else null
             }?.toMap().orEmpty()

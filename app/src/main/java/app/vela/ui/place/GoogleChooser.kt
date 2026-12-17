@@ -295,13 +295,7 @@ fun GoogleStyleDirectionsPanel(
                 if (compact) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier,
             ) {
                 Column(Modifier.padding(start = 20.dp, end = 16.dp, top = if (compact) 6.dp else 12.dp)) {
-                    // Bike tab: the "Bike share" chip and its trips above the summary, in sight
-                    // without opening the options (SPEC 8, Bike share in directions).
-                    if (currentMode == TravelMode.BICYCLE) {
-                        BikeShareTripsChip()
-                        BikeShareTripCards(ink, dim, dark)
-                        Spacer(Modifier.height(10.dp))
-                    }
+
                     if (route == null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -590,9 +584,9 @@ internal fun routeTimeWord(isFastest: Boolean, etaS: Double, fastestS: Double): 
 internal fun modeTitle(mode: TravelMode): String = stringResource(
     when (mode) {
         TravelMode.DRIVE -> R.string.place_mode_drive
-        TravelMode.TRANSIT -> R.string.place_mode_transit
         TravelMode.WALK -> R.string.place_mode_walk
         TravelMode.BICYCLE -> R.string.place_mode_bike
+        else -> R.string.place_mode_drive
     },
 )
 
@@ -644,7 +638,6 @@ internal fun ModeTabs(
     Row(modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp)) {
         listOf(
             Triple(TravelMode.DRIVE, R.string.place_mode_drive, Sym.DirectionsCar),
-            Triple(TravelMode.TRANSIT, R.string.place_mode_transit, Sym.DirectionsBus),
             Triple(TravelMode.WALK, R.string.place_mode_walk, Sym.DirectionsWalk),
             Triple(TravelMode.BICYCLE, R.string.place_mode_bike, Sym.DirectionsBike),
         ).forEach { (mode, label, icon) ->

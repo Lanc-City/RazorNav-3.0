@@ -56,9 +56,8 @@ internal data class SearchGates(
             val searchOpen = searchExpanded || searchFocused || picking
             val pickingResults = picking && s.results.isNotEmpty() && !searchFocused && s.query.isNotBlank()
             val resultsOwn = s.results.isNotEmpty() && (s.selected == null || pickingResults) && (!searchOpen || pickingResults)
-            val streetViewUp = s.streetView != null || s.streetViewLoading
             val bottomFree = !s.navigating && !searchOpen && s.resumeNavLabel == null && !s.areaPicking && s.drawing == null &&
-                !s.directionsOpen && !s.showSteps && s.transitNav == null && !streetViewUp
+                !s.directionsOpen && !s.showSteps
             // The mode's chrome wants the whole bottom edge, so a place, a list, a pick and a replay
             // all put it away; it is back the moment they close.
             val drivingChrome = driving && bottomFree && s.selected == null && s.results.isEmpty() && s.pickOnMap == null &&
@@ -67,7 +66,7 @@ internal data class SearchGates(
             return SearchGates(
                 searchOpen = searchOpen,
                 pickingResults = pickingResults,
-                resultsShown = resultsOwn && !s.resultsCollapsed && !streetViewUp,
+                resultsShown = resultsOwn && !s.resultsCollapsed,
                 resultsMinimized = resultsOwn && s.resultsCollapsed,
                 mapTargetHidden = s.pickOnMap == null && (
                     searchOpen || s.selected != null || s.directionsOpen || s.showSteps || s.arrived ||

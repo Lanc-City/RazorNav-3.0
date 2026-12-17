@@ -1564,8 +1564,8 @@ fun ArrivalSummary(
                 }
             }
             // Where the drive ended is where the car is: one tap saves it, the same as the map's
-            // parking button. Not offered after a walk or a ride, or with that button hidden.
-            if (app.vela.ui.ParkingButton.on.value && app.vela.ui.ParkingActions.arrivedByCar?.invoke() == true) {
+            // parking button. Not offered after a walk or a ride.
+            if (app.vela.ui.ParkingActions.arrivedByCar?.invoke() == true) {
                 var parked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val noFix = stringResource(R.string.map_parking_no_fix)

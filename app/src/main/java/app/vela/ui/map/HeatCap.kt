@@ -43,11 +43,5 @@ object HeatCap {
             // Throws before the renderer exists; the next key change tries again.
             if (ready) set(mapView, applied, want)
         }
-        val noted = androidx.compose.runtime.remember(mapView) { booleanArrayOf(false) }
-        LaunchedEffect(heat, ready) {
-            if (!ready || heat == noted[0]) return@LaunchedEffect
-            noted[0] = heat
-            app.vela.diag.TripNote.add(if (heat) "map: capped at $HOT_NAV_MAX_FPS fps, phone hot" else "map: frame cap off")
-        }
     }
 }

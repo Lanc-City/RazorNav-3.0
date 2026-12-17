@@ -4,9 +4,7 @@ import app.vela.core.data.google.PolylineCodec
 import app.vela.core.data.google.parse.DirectionsParser
 import app.vela.core.data.google.parse.PhotosParser
 import app.vela.core.data.google.parse.SearchParser
-import app.vela.core.data.google.parse.TransitParser
-import app.vela.core.model.Photo
-import app.vela.core.model.TransitMode
+
 import app.vela.core.model.LatLng
 import app.vela.core.model.distanceTo
 import app.vela.core.model.Maneuver

@@ -86,16 +86,16 @@ object OpenServiceDials {
     /** The times the straight line between a piece's ends it may run. Dial `transitLineDetourX`,
      *  1.2 to 10. */
     fun transitLineDetourX(c: Calibration = source()): Double =
-        c.dial("transitLineDetourX", app.vela.core.data.transit.Transitous.DETOUR_X).coerceIn(1.2, 10.0)
+        c.dial("transitLineDetourX", 2.0).coerceIn(1.2, 10.0)
 
     /** Meters a piece may run beyond that. Dial `transitLineDetourM`, 0 to 5000. */
     fun transitLineDetourM(c: Calibration = source()): Double =
-        c.dial("transitLineDetourM", app.vela.core.data.transit.Transitous.DETOUR_M).coerceIn(0.0, 5000.0)
+        c.dial("transitLineDetourM", 500.0).coerceIn(0.0, 5000.0)
 
     /** How near the track a too-long piece is cut down to must pass its stops. Dial
      *  `transitLineCutM`, 0 to 200; 0 never cuts. */
     fun transitLineCutM(c: Calibration = source()): Double =
-        c.dial("transitLineCutM", app.vela.core.data.transit.Transitous.CUT_M).coerceIn(0.0, 200.0)
+        c.dial("transitLineCutM", 50.0).coerceIn(0.0, 200.0)
 
     /** `transitLineTurnBack`: a point where a piece turns back on itself is dropped. 0 keeps it. */
     fun transitLineTurnBack(c: Calibration = source()): Boolean = c.dial("transitLineTurnBack", 1.0) >= 0.5
@@ -103,7 +103,7 @@ object OpenServiceDials {
     /** The turn in degrees above which a point is a turn-back. Dial `transitLineTurnBackDeg`,
      *  120 to 179. */
     fun transitLineTurnBackDeg(c: Calibration = source()): Double =
-        c.dial("transitLineTurnBackDeg", app.vela.core.data.transit.Transitous.TURN_BACK_DEG).coerceIn(120.0, 179.0)
+        c.dial("transitLineTurnBackDeg", 150.0).coerceIn(120.0, 179.0)
 
     /** The zoom transit stops are fetched from. Dial `transitStopsMinZoom`, 15 to 18: the stop
      *  layer draws from 15, so a lower value would only ask for stops nobody sees. */
@@ -115,7 +115,7 @@ object OpenServiceDials {
     fun stationNameMatch(c: Calibration = source()): Boolean = c.dial("stationNameMatch", 1.0) >= 0.5
 
     /** `departureTwins`: a run two transit feeds list is one row on a station's board
-     *  (`Transitous.withoutTwins`, SPEC 8, Stops and boards). On by default; 0 lists each feed's
+     *  (SPEC 8, Stops and boards). On by default; 0 lists each feed's
      *  copy. */
     fun departureTwins(c: Calibration = source()): Boolean = c.dial("departureTwins", 1.0) >= 0.5
 
@@ -127,7 +127,7 @@ object OpenServiceDials {
     /** How close the outlines of two OSM stations whose names say one station must be for them to
      *  be one icon. Dial `osmComplexM`, 0 to 400. */
     fun osmComplexM(c: Calibration = source()): Double =
-        c.dial("osmComplexM", app.vela.core.data.transit.OsmStations.COMPLEX_M).coerceIn(0.0, 400.0)
+        c.dial("osmComplexM", 50.0).coerceIn(0.0, 400.0)
 
     /** How often the bike-share stations around the view are asked again. Dial
      *  `bikeShareRefreshSec`, 30 to 600. */

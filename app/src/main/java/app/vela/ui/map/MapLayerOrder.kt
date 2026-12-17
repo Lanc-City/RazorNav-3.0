@@ -170,9 +170,9 @@ object MapLayerOrder {
         Group("ambient places", 160, setOf(AMBIENT)),
         Group("open places", 165, prefixes = listOf("vela-places-")),
         Group("search results", 170, setOf(MARKERS, "vela-stopnums", "vela-gpx-start")),
-        Group("pins", 175, setOf("vela-parking", "vela-saved", "vela-sv")),
+        Group("pins", 175, setOf("vela-parking", "vela-saved")),
         Group("drawing labels and points", 175, setOf("vela-shapes-label", "vela-shapes-area-label", "vela-shapes-dots")),
-        Group("stations", 180, setOf("vela-osm-stations", "vela-bikeshare", TRANSIT_STOPS)),
+        Group("stations", 180, setOf("vela-osm-stations", TRANSIT_STOPS)),
         Group("location", 185, setOf("vela-me-accuracy", "vela-me-accuracy-edge", "vela-me-arrow", "vela-me")),
         Group("on top", 190, setOf("vela-preview", "vela-route-bubbles", "vela-nav-exit", NAV_TURN, NAV_TURN_CARD, "vela-nav-roadlabels-fade")),
         Group("car map marks", 190, CAR_MARKS.toSet()),
@@ -341,9 +341,6 @@ object MapLayerOrder {
 
     /** Beside the search results: route stop numbers, a GPX track's start. */
     fun besideResults(stack: LayerStack): Slot = stack.firstOf(MARKERS)?.let { Slot.Above(it) } ?: Slot.Top
-
-    fun bikeShare(stack: LayerStack, below: String?): Slot =
-        below?.takeIf { stack.has(it) }?.let { Slot.Below(it) } ?: Slot.Top
 
     fun addressNumbers(stack: LayerStack): Slot =
         stack.firstOf(CONTROLS_CLAIM, AMBIENT)?.let { Slot.Below(it) } ?: Slot.Top

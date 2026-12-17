@@ -206,14 +206,6 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
             hint = stringResource(R.string.settings_route_trail_hint),
         )
 
-        // Bike routing preference (issue #401): safety over speed, on by default.
-        GroupDivider()
-        ToggleRow(
-            label = stringResource(R.string.settings_bike_safe),
-            checked = app.vela.ui.BikeSafe.on.value,
-            onCheckedChange = { app.vela.ui.BikeSafe.set(context, it) },
-            hint = stringResource(R.string.settings_bike_safe_hint),
-        )
         GroupDivider()
         ToggleRow(
             label = stringResource(R.string.settings_prefer_buttons),
@@ -567,12 +559,11 @@ internal fun NavigationSettingsScreen(vm: MapViewModel, onBack: () -> Unit) {
             // The ROOT swallows bare LEFT/RIGHT (SettingsScaffold), so this horizontal row drives
             // its OWN LEFT/RIGHT via FocusRequesters - requestFocus (not moveFocus) never clears at
             // the ends, and consuming the key stops it reaching the root swallow.
-            val chipFocus = remember { List(4) { FocusRequester() } }
+            val chipFocus = remember { List(3) { FocusRequester() } }
             listOf(
                 TravelMode.DRIVE to stringResource(R.string.settings_mode_driving),
                 TravelMode.WALK to stringResource(R.string.settings_mode_walking),
                 TravelMode.BICYCLE to stringResource(R.string.settings_mode_cycling),
-                TravelMode.TRANSIT to stringResource(R.string.settings_mode_transit),
             ).forEachIndexed { i, (mode, label) ->
                 var on by remember(mode) {
                     val default = if (!prefs.getBoolean(Haptics.KEY, true)) false else Haptics.defaultFor(mode)

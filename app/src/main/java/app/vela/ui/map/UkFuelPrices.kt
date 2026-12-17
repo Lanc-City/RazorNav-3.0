@@ -89,7 +89,6 @@ internal class UkFuelPrices(
                 http = http.newBuilder()
                     .callTimeout(java.time.Duration.ZERO)
                     .readTimeout(java.time.Duration.ofSeconds(60))
-                    .addInterceptor(app.vela.diag.NetCount)
                     .build(),
             ).also { s ->
                 shared = s

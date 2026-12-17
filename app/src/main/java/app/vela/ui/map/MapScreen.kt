@@ -331,12 +331,6 @@ fun MapScreen(
     // pin visible above it.
     val screenHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val placeSheetUp = state.selected != null && !state.directionsOpen && !state.navigating
-    // Street View pose [lat, lng, compassYaw] while the half-screen pano viewer is up - drives the
-    // rotating view cone + camera hold on the map underneath. Cleared when the viewer closes.
-    var svPose by remember { mutableStateOf<DoubleArray?>(null) }
-    LaunchedEffect(state.streetView == null && !state.streetViewLoading) {
-        if (state.streetView == null && !state.streetViewLoading) svPose = null
-    }
     // Push the optical center up so the place sheet / directions panel doesn't sit on
     // top of the pin or the route (the directions panel is tall — fit the route above it).
     // Bumped by the in-nav Overview button; VelaMapView fits the whole route on each bump.
@@ -396,11 +390,6 @@ fun MapScreen(
     val sidePanelWidthDp = sidePanelWidth()
     val sidePanelWidthPx = with(LocalDensity.current) { sidePanelWidthDp.toPx() }.toInt()
     val cameraBottomInset = when {
-        // Street View pane up: the sheet yields, so no bottom inset (the SV top inset takes over).
-        state.streetView != null || state.streetViewLoading -> 0
-        // Transit step-by-step guidance (issue #232): the bottom pane covers ~48%, so the per-leg
-        // camera fit frames the guided leg in the visible top strip, not behind the pane.
-        state.transitNav != null -> (screenHeightPx * 0.48f).toInt()
         placeSheetUp -> if (landscapeChrome) 0 else (screenHeightPx * 0.56f).toInt()
         // Landscape: the chooser is a LEFT side panel (see its modifier), so it costs no bottom
         // inset - the route frames beside it instead of being squeezed into a sliver above it.
@@ -418,7 +407,6 @@ fun MapScreen(
         else -> 0
     }
     val cameraLeftInset = if (!landscapeChrome) 0 else when {
-        state.streetView != null || state.streetViewLoading -> 0
         placeSheetUp -> sidePanelWidthPx
         // Nav chrome is a left column in landscape, so the puck must sit clear of it.
         state.navigating -> sidePanelWidthPx
@@ -681,7 +669,7 @@ fun MapScreen(
     // search overlay is up over an engaged map. Order: cancel map-pick → disengage map →
     // close search → peel nav/route/place/results.
     BackHandler(
-        enabled = mapEngaged || searchOpen || state.showSteps || state.navigating || state.transitNav != null || state.areaPicking ||
+        enabled = mapEngaged || searchOpen || state.showSteps || state.navigating || state.areaPicking ||
             state.directionsOpen || state.activeRoute != null || state.routes.isNotEmpty() ||
             state.selected != null || state.drawing != null ||
             state.results.isNotEmpty(),
@@ -690,7 +678,6 @@ fun MapScreen(
             state.areaPicking -> vm.cancelAreaPick()
             // Drawing: BACK takes the last point off, then leaves drawing.
             state.drawing != null && !searchOpen && state.selected == null -> if (state.drawing!!.pts.isEmpty()) vm.cancelDrawing() else vm.drawUndo()
-            state.transitNav != null -> vm.endTransitNav()
             state.pickOnMap != null -> vm.cancelChooseOnMap()
             altsOpen && state.directionsOpen && !searchOpen && !state.navigating && !state.showSteps && !state.editingStops -> altsOpen = false
             // Disengage map control only when nothing more prominent is open (a sheet /
@@ -1183,7 +1170,6 @@ fun MapScreen(
             navRecenterTick = navRecenterTick,
             onNavRecenter = { vm.recenterNav(); navRecenterTick++ },
             screenHeightPx = screenHeightPx,
-            svPose = svPose,
             metersPerPixelState = metersPerPixelState,
             puckScreen = puckScreen,
             mapDpad = mapDpad,
@@ -1336,10 +1322,7 @@ fun MapScreen(
         NavigationChromeTransition(state) { state ->
         if (state.navigating) {
             NavTurnBanner(state, vm, landscapeChrome, sidePanelWidthDp) { navBannerBottomPx = it }
-        } else if (state.pickOnMap == null && state.transitNav == null && !state.areaPicking) {
-            // (Hidden during transit step-by-step guidance too — its bottom pane owns the screen
-            // with the map above it, and a floating search bar over the guided map read as
-            // browse-mode clutter once the pane stopped being full-screen, issue #232.)
+        } else if (state.pickOnMap == null && !state.areaPicking) {
             // While the search box is focused the whole thing becomes a full-screen
             // page (recent searches over an opaque background, like Google Maps);
             // otherwise it's the floating bar over the map. Running a search clears
@@ -1405,7 +1388,7 @@ fun MapScreen(
                             destinationName = if (state.directionsReversed) (state.directionsOrigin?.name ?: stringResource(R.string.mapscreen_your_location))
                             else (state.selected?.name ?: stringResource(R.string.mapscreen_destination)),
                             stops = state.directionsWaypoints.map { it.name },
-                            showStopControls = state.travelMode != app.vela.core.model.TravelMode.TRANSIT,
+                            showStopControls = true,
                             // Both ends are editable now (issue #170): the your-location end keeps the
                             // origin picker; the PLACE end swaps the destination in place, keeping the
                             // origin and stops (backing out used to lose the custom origin).
@@ -1416,7 +1399,7 @@ fun MapScreen(
                             onSwap = vm::swapDirections,
                             onClose = vm::clearRoute,
                             googleStyle = app.vela.ui.RoutePicker.googleStyle.value,
-                            onSaveRoute = if (state.activeRoute != null && state.travelMode != app.vela.core.model.TravelMode.TRANSIT) vm::saveActiveRoute else null,
+                            onSaveRoute = if (state.activeRoute != null) vm::saveActiveRoute else null,
                             defaultRouteName = vm.defaultSavedRouteName(),
                             editingRouteName = state.openSavedRouteId?.let { id -> state.savedRoutes.firstOrNull { it.id == id }?.name },
                             onUpdateRoute = vm::updateOpenSavedRoute,
@@ -1689,7 +1672,7 @@ fun MapScreen(
             contentKey = { it.overlay },
             animateContent = { it.overlay.slide },
             animateChange = { from, to -> BottomOverlay.animateChange(from.overlay, to.overlay) },
-            onBack = if (state.areaPicking || state.pickOnMap != null || state.transitNav != null ||
+            onBack = if (state.areaPicking || state.pickOnMap != null ||
                 searchOpen || app.vela.ui.place.RoutePanelState.minimized.value || (altsOpen && state.directionsOpen && !state.showSteps && !state.editingStops) ||
                 (mapEngaged && bottomFrame.overlay == BottomOverlay.RESULTS && state.resultsCollapsed)) null else when (bottomFrame.overlay) {
                 BottomOverlay.PLACE -> if (state.navigating) null else vm::clearSelection
@@ -2068,7 +2051,6 @@ fun MapScreen(
                 onToggleSave = vm::toggleSave,
                 onDirections = vm::routeToSelected,
                 onStartNavigation = { vm.startNavToSelected() },
-                onStreetView = { vm.openStreetView(state.selected!!) },
                 onOpenPlace = vm::selectPlace,
                 onOpenSimilar = vm::openSimilar,
                 onSetShortcut = vm::setSelectedAsShortcut,
@@ -2166,42 +2148,6 @@ fun MapScreen(
             BottomOverlay.NONE -> Unit
         }
 
-        }
-
-        // Transit step-by-step guidance (Moovit-style) — a BOTTOM PANE since 2026-08-08 (issue
-        // #232): the map above it shows the drawn itinerary with the camera framing the guided leg.
-        app.vela.ui.SheetTransition(
-            targetState = state.transitNav,
-            contentKey = { it != null },
-            animateContent = { it != null },
-            onBack = if (state.transitNav != null && !state.areaPicking) vm::endTransitNav else null,
-        ) { tn ->
-            if (tn != null) app.vela.ui.place.TransitNavSheet(
-                nav = tn,
-                onNext = vm::advanceTransitNav,
-                onBack = vm::backTransitNav,
-                onEnd = vm::endTransitNav,
-                onWalkDirections = vm::walkDirections,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-
-        // In-app Street View (keyless pano tiles on a GL sphere). HALF-SCREEN over the map by
-        // default (Google-style: the map underneath shows a rotating view cone at the pano and
-        // eases along as you walk), with a corner button to go full screen.
-        if (state.streetView != null || state.streetViewLoading) {
-            app.vela.ui.place.StreetViewScreen(
-                pano = state.streetView,
-                bitmap = state.streetViewBitmap,
-                loading = state.streetViewLoading,
-                shownYear = state.streetViewShownYear,
-                shownMonth = state.streetViewShownMonth,
-                historical = state.streetViewHistorical,
-                onClose = vm::closeStreetView,
-                onMove = vm::moveStreetView,
-                onTimeTravel = vm::timeTravelStreetView,
-                onPose = { la, ln, yaw -> svPose = doubleArrayOf(la, ln, yaw.toDouble()) },
-            )
         }
 
         // "Choose on map" crosshair — the map is visible; a fixed pin marks screen center. Move the
@@ -2396,14 +2342,13 @@ fun MapScreen(
             // portrait and tablets keep the button beside a minimized sheet, a phone-landscape PEEK
             // (sheet reaches the corner) drops it, and the slim minimized bar brings it back.
             // sheetTopPx == 0 = unmeasured (first frame) - treated as covered, no flash.
-            // Street View / pick-on-map keep a selected place with NO sheet composed, so the stale
-            // measurement must not show the button over the pano/picker - both are excluded. Street
-            // View opened from a link or a map tap has no selected place and is excluded too.
+            // Pick-on-map keeps a selected place with NO sheet composed, so the stale measurement must
+            // not show the button over the picker - it is excluded.
             // Landscape short-circuits the vertical test: the sheet is the width-capped LEFT
             // panel there, which never reaches the top-right corner whatever its detent.
             sheetEdge.layersBottom = layersButtonClearPx()
-            val clearOfPlaceSheet = state.streetView == null && !state.streetViewLoading &&
-                (state.selected == null || state.pickOnMap == null && (landscapeChrome || sheetEdge.clearLayers.value))
+            val clearOfPlaceSheet = state.selected == null ||
+                state.pickOnMap == null && (landscapeChrome || sheetEdge.clearLayers.value)
             // The expanded/results hides are portrait-only too: the landscape panel caps below
             // the search bar and never reaches this corner at ANY detent.
             // Not over the route chooser either (issue #405): the endpoints card owns that corner
@@ -2651,8 +2596,7 @@ private fun ambientShownOf(state: MapUiState): List<Place> =
         val shown = if (sel == null) state.ambientPois else state.ambientPois.filterNot {
             it.name.equals(sel.name, ignoreCase = true) && it.location.distanceTo(sel.location) < 150.0
         }
-        // A bike-share station drawn from its live feed wins over Google's copy of it.
-        BikeShareStations.withoutTwins(shown, state.bikeStations)
+        shown
     } else {
         emptyList()
     }
@@ -2672,9 +2616,8 @@ internal fun pinnedPlaces(state: MapUiState, filteredIds: Set<String>?): List<Pl
 private fun markersOf(state: MapUiState, filteredIds: Set<String>?): List<MapMarker> =
     pinnedPlaces(state, filteredIds)
         // A custom map's markers draw as pins in their own icon and color (savedPinData); here they
-        // only frame the view and keep the tap index, except the one that is selected. A bike-share
-        // station's pin is drawn from PIN_CATEGORY: its own category is the translated label.
-        .map { MapMarker(it.name, it.location, if (it.id.startsWith(BikeShareStations.ID_PREFIX)) BikeShareStations.PIN_CATEGORY else it.category, rating = it.rating, fuelPrice = it.fuelPrice, drawn = !it.ownPin() || it.id == state.selected?.id, areaZoom = it.areaZoom(), placeType = it.placeType) }
+        // only frame the view and keep the tap index, except the one that is selected.
+        .map { MapMarker(it.name, it.location, it.category, rating = it.rating, fuelPrice = it.fuelPrice, drawn = !it.ownPin() || it.id == state.selected?.id, areaZoom = it.areaZoom(), placeType = it.placeType) }
 
 /** The nav bar and the step sheet it opens into: flush with the screen's bottom edge in portrait
  *  (the card pads its own content off the system bar), a floating card in the landscape column. */
@@ -3693,7 +3636,6 @@ private fun MapSurface(
     navRecenterTick: Int,
     onNavRecenter: () -> Unit,
     screenHeightPx: Float,
-    svPose: DoubleArray?,
     metersPerPixelState: MutableState<Double>,
     puckScreen: PuckScreen,
     mapDpad: MapDpadController,
@@ -3765,8 +3707,8 @@ private fun MapSurface(
                     fill = if (d.closed) (d.color and 0x00FFFFFFL) or 0x40000000L else null)
             })
     }
-    val savedPinData = remember(state.listsOnMap, state.saved, state.results, state.navigating, state.replaying, svPose, state.directionsOpen) {
-        if (state.navigating || state.replaying || svPose != null || state.directionsOpen) emptyList()
+    val savedPinData = remember(state.listsOnMap, state.saved, state.results, state.navigating, state.replaying, state.directionsOpen) {
+        if (state.navigating || state.replaying || state.directionsOpen) emptyList()
         // A custom map on screen (opened from a link or from its saved list): its markers, as it drew them.
         else if (state.results.isNotEmpty()) state.results.filter { it.pinColor != null || it.pinIconUrl != null }
             .map { SavedPin(it.location.lat, it.location.lng, "place", it.pinColor ?: 0xFF1A73E8, it.pinIconUrl, name = it.name) to it }
@@ -3777,8 +3719,7 @@ private fun MapSurface(
     // Transit lines (the plain highlight and the colored lines) are off while a non-transit route
     // is on screen, chooser or drive: in a big city they buried the route, and the colored lines'
     // orange and red read as traffic (user 2026-10-02).
-    val nonTransitRouteUp = (state.directionsOpen || state.navigating) &&
-        state.travelMode != app.vela.core.model.TravelMode.TRANSIT && state.activeRoute != null
+    val nonTransitRouteUp = (state.directionsOpen || state.navigating) && state.activeRoute != null
     VelaMapView(
         styleUri = mapStyleUri,
         myLocation = state.myLocation,
@@ -3826,18 +3767,9 @@ private fun MapSurface(
         // The expanded transit row's legs (issue #233) while the chooser owns the map, and the
         // WHOLE guided itinerary during step-by-step transit nav (issue #232) — there the camera
         // frames the CURRENT leg and re-frames as Next/auto-advance moves through the trip.
-        transitPreview = when {
-            state.transitNav != null -> state.transitNav!!.itinerary
-            state.directionsOpen && !state.navigating && !state.replaying &&
-                state.travelMode == app.vela.core.model.TravelMode.TRANSIT -> state.transitPreview
-            else -> null
-        },
-        transitNavLeg = state.transitNav?.stepIndex,
-        tripEndpoints = if (state.transitNav == null && state.directionsOpen && !state.navigating && !state.replaying &&
-            state.travelMode == app.vela.core.model.TravelMode.TRANSIT && state.transitPreview == null) {
-            listOfNotNull(state.directionsOrigin?.location ?: state.myLocation) +
-                state.directionsWaypoints.map { it.location } + listOfNotNull(state.selected?.location)
-        } else emptyList(),
+        transitPreview = null,
+        transitNavLeg = null,
+        tripEndpoints = emptyList(),
         // Grayed, tappable alternates (Google-style) — only off-nav, with a chooser up.
         alternates = if (state.navigating) emptyList() else run {
             val activeIdx = state.routes.indexOf(state.activeRoute)
@@ -3861,9 +3793,7 @@ private fun MapSurface(
         onSelectAlternate = vm::selectRoute,
         // Every route wears its time on the map, placed where it runs apart from the others;
         // tapping a bubble picks that route. Both choosers (the classic one since 2026-09-17).
-        routeBubbles = if (state.directionsOpen && !state.navigating && state.routes.size > 1 &&
-            state.travelMode != app.vela.core.model.TravelMode.TRANSIT
-        ) {
+        routeBubbles = if (state.directionsOpen && !state.navigating && state.routes.size > 1) {
             remember(state.routes, state.activeRoute, altsOpen) {
                 routeBubblesFor(state.routes, state.routes.indexOf(state.activeRoute).coerceAtLeast(0), detailed = altsOpen)
             }
@@ -3875,7 +3805,7 @@ private fun MapSurface(
         markers = if (chooserUp) listOfNotNull(chooserDest?.let { MapMarker(it.name, it.location, it.category) }) else markersOf(state, filteredResultIds),
         holdViewMinHits = if (state.resultsBranchesLoaded) Int.MAX_VALUE else if (app.vela.core.search.SearchKind.isName(state.query, state.results.map { it.name })) HOLD_VIEW_HITS_NAME else HOLD_VIEW_HITS_KIND,
         frameMarkers = state.results.isNotEmpty() && state.selected == null && !state.resultsCollapsed,
-        holdMarkerFit = state.selected != null || state.streetView != null || state.streetViewLoading,
+        holdMarkerFit = state.selected != null,
         // The endpoints card's measured bottom edge: the route fit frames start/end in the
         // strip between the card and the chooser instead of hiding either behind chrome.
         cameraTopInsetPx = if (state.directionsOpen && !state.navigating) topCardBottomPx else 0,
@@ -3971,9 +3901,6 @@ private fun MapSurface(
         onDrawMove = vm::drawMovePoint,
         onDrawRemove = vm::drawRemovePoint,
         onSavedPinTap = { i -> savedPinData.getOrNull(i)?.second?.let(vm::selectPlace) },
-        svPose = svPose,
-        svTopInsetPx = (screenHeightPx * 0.55f).toInt(),
-        onSvMapTap = vm::moveStreetViewTo,
         // No stale ambient dots mid-drive: the fetch pauses during nav, and the basemap POIs
         // (kept visible in nav now) cover the gas-station-on-the-way case without duplicates.
         ambientPois = if (state.navigating) emptyList() else ambientMarkersOf(state),
@@ -4045,16 +3972,6 @@ private fun MapSurface(
         // (user 2026-07-13). Structural list equality keeps the identity gate quiet.
         transitStops = state.transitStops.filter { st -> state.selected?.id != "gtfs:${st.stopId}" && app.vela.ui.TransitLayer.showsStop(st.modes) },
         onTransitStopTap = vm::onTransitStopTap,
-        // Off during a drive, and the open station's badge steps aside for its pin like a stop's.
-        bikeStations = when {
-            // Off during a drive and its route preview; a bike, walk or transit preview keeps them.
-            state.navigating -> emptyList()
-            state.activeRoute != null && state.travelMode == app.vela.core.model.TravelMode.DRIVE -> emptyList()
-            state.selected?.id?.startsWith(BikeShareStations.ID_PREFIX) == true ->
-                state.bikeStations.filter { st -> state.selected?.id != BikeShareStations.ID_PREFIX + st.key }
-            else -> state.bikeStations
-        },
-        onBikeStationTap = vm::onBikeStationTap,
         navBannerBottomPx = if (state.navigating) navBannerBottomPx else 0,
         navBarTopPx = navBarTopPx,
         // Index into the SHOWN list (the same one ambientMarkersOf uploads), not the raw
@@ -4114,14 +4031,7 @@ private fun BoxScope.ClassicDirectionsHost(
         minimizeTick = dirPanTick,
         onSteps = if (state.activeRoute != null) vm::openSteps else null,
         onSearchAlongRoute = vm::searchAlongRoute,
-        onWalkDirections = vm::walkDirections,
-        onStartTransit = vm::startTransitNav,
-        onTransitPreview = vm::onTransitRowExpanded,
         onTimeSelected = vm::setDirectionsTime,
-        transitPrefer = state.transitPrefer,
-        onTransitPrefer = vm::setTransitPrefer,
-        transitRoutePref = state.transitRoutePref,
-        onTransitRoutePref = vm::setTransitRoutePref,
         onCollapsedChange = onMinimized,
         bodyMaxDp = bodyMaxDp,
         googleHeader = app.vela.ui.RoutePicker.googleStyle.value,
@@ -4412,8 +4322,7 @@ private fun BoxScope.NavTurnBanner(
     fun navRomanize(s: String): String =
         if (s.isEmpty() || state.roadNameLatin.isEmpty()) s
         else app.vela.core.voice.SpokenScript.forDisplay(s, navUiLang, state.roadNameLatin)
-    // The card's values, handed to the card and to the trip's card line (CardLog), so the line
-    // says what the card was given.
+    // The card's values handed to the maneuver card.
     // The road inside the text is abbreviated the way the pill does it (issue #837); the
     // voice keeps the full words from `maneuverText`.
     val cardText = if (stopCard) stopName.orEmpty() else navRomanize(app.vela.core.util.RoadNameShort.inText(if (previewing) (shown?.instruction.orEmpty()) else state.maneuverText, shown?.road))
@@ -4449,13 +4358,6 @@ private fun BoxScope.NavTurnBanner(
     // (60 mph and under), about 1 km or 30 s at highway speed: Google's cadence.
     val cardLaneShow = app.vela.core.nav.TurnCard.laneShowM(state.mySpeed?.toDouble())
     val cardBanned = shown?.mayBeBanned == true && !stopCard
-    androidx.compose.runtime.SideEffect {
-        app.vela.diag.CardLog.phone(
-            state.activeRoute, shownIdx, cardType, cardText, cardRoad, cardRef, cardLanes, cardLaneHint,
-            cardNextText, next?.type, cardNextDistance, cardCurrentRef, cardDistance, cardLaneShow, previewing,
-            state.nav.offRoute, state.nav.backToRoute != null, toTrack != null, cardBanned,
-        )
-    }
     ManeuverBanner(
         offRoute = state.nav.offRoute,
         backToRoute = state.nav.backToRoute,
@@ -6548,9 +6450,8 @@ private fun BoxScope.ParkingControl(state: MapUiState, vm: MapViewModel, darkThe
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
     val onTap = { if (parkingSet) showParkingMenu = true else save() }
-    val onOk = { if (!parkingSet && hasHistory) showParkingMenu = true else onTap() }
-    // Settings > Map can hide it (issue #626); a saved spot keeps it, the way back to the car.
-    if (app.vela.ui.ParkingButton.on.value || parkingSet) {
+    // A saved spot keeps the button, the way back to the car.
+    if (parkingSet) {
         Surface(
             shape = mapButtonShape,
             // Same surface as the locate button, saved spot or not; the glyph carries the state.
@@ -6569,7 +6470,7 @@ private fun BoxScope.ParkingControl(state: MapUiState, vm: MapViewModel, darkThe
                     .size(48.dp)
                     .onKeyEvent { ev ->
                         val ok = ev.key == androidx.compose.ui.input.key.Key.DirectionCenter || ev.key == androidx.compose.ui.input.key.Key.Enter
-                        if (ok && ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { onOk(); true } else false
+                        if (ok && ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { onTap(); true } else false
                     }
                     .focusable()
                     .pointerInput(parkingSet, state.parkingHistory.size) {

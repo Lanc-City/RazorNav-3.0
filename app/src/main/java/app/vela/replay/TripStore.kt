@@ -70,7 +70,6 @@ class TripStore @Inject constructor(
             f.writeText("META,$safe,$startedAt,${dest?.lat ?: ""},${dest?.lng ?: ""},${app.vela.BuildConfig.VERSION_CODE}\n")
             active = f
             written = null
-            app.vela.diag.NavTrace.attachTrip(context, id, startedAt)
         }
         return id
     }
@@ -87,7 +86,6 @@ class TripStore @Inject constructor(
         active = f
         lastFixWallMs = 0L
         written = null
-        readMeta(f)?.let { app.vela.diag.NavTrace.attachTrip(context, id, it.startedAt) }
         true
     }
 
@@ -204,11 +202,9 @@ class TripStore @Inject constructor(
         val f = active ?: return null
         active = null
         written = null
-        app.vela.diag.NavTrace.detachTrip()
         return runCatching {
             if (countFixes(f) < minFixes) {
                 f.delete()
-                app.vela.diag.NavTrace.deleteTrip(context, f.nameWithoutExtension)
                 null
             } else readMeta(f)
         }.getOrNull()
@@ -273,8 +269,7 @@ class TripStore @Inject constructor(
 
     fun delete(id: String) {
         runCatching { File(dir, "$id.csv").delete() }
-        if (active?.name == "$id.csv") { active = null; app.vela.diag.NavTrace.detachTrip() }
-        app.vela.diag.NavTrace.deleteTrip(context, id)
+        if (active?.name == "$id.csv") { active = null }
     }
 
     /** Deletes the drives past [app.vela.core.replay.TripRetention.KEEP_DAYS], never the one being
@@ -283,8 +278,6 @@ class TripStore @Inject constructor(
         val all = dir.listFiles { f -> f.extension == "csv" }.orEmpty()
         val old = all.filter { it != active && app.vela.core.replay.TripRetention.expired(it.lastModified(), nowMs) }
         val gone = old.count { runCatching { it.delete() }.getOrDefault(false) }
-        // A trip's nav trace goes with it, and one left by a trip deleted some other way too.
-        app.vela.diag.NavTrace.pruneTrips(context, all.filter { it.isFile }.map { it.nameWithoutExtension }.toSet())
         gone
     }
 

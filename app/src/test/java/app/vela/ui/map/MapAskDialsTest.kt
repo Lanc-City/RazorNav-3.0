@@ -20,7 +20,7 @@ class MapAskDialsTest {
         assertTrue(AmbientDials.prefetch(none))
         assertEquals(320L, SuggestDials.debounceMs(none))
         assertEquals(2, SuggestDials.minChars(none))
-        TravelMode.entries.forEach { assertTrue(ModeEtaDials.on(it, none)) }
+        listOf(TravelMode.DRIVE, TravelMode.WALK, TravelMode.BICYCLE).forEach { assertTrue(ModeEtaDials.on(it, none)) }
         assertEquals(MapViewModel.PHOTOS_CACHE_MS, PlaceCacheDials.photosMs(none))
         assertEquals(MapViewModel.REVIEWS_CACHE_MS, PlaceCacheDials.reviewsMs(none))
         assertEquals(MapViewModel.DETAILS_CACHE_MS, PlaceCacheDials.detailsMs(none))
@@ -30,7 +30,7 @@ class MapAskDialsTest {
     @Test fun theAppsOwnLookupGivesTheDefaultsWithNoBundle() {
         assertEquals(14.0, AmbientDials.minZoom(), 0.0)
         assertEquals(320L, SuggestDials.debounceMs())
-        assertTrue(ModeEtaDials.on(TravelMode.TRANSIT))
+        assertTrue(ModeEtaDials.on(TravelMode.DRIVE))
         assertEquals(MapViewModel.DETAILS_CACHE_MS, PlaceCacheDials.detailsMs())
         assertEquals(400L, TakeoutDials.gapMs())
     }
@@ -39,7 +39,7 @@ class MapAskDialsTest {
         val t = with(
             "ambientMinZoom" to 15.0, "ambientMoveM" to 400.0, "ambientZoomDelta" to 1.2, "ambientSettleMs" to 600.0,
             "ambientBothSettleMs" to 2500.0, "ambientFreshSec" to 600.0, "ambientPrefetch" to 0.0,
-            "suggestDebounceMs" to 500.0, "suggestMinChars" to 3.0, "modeEtaTransit" to 0.0,
+            "suggestDebounceMs" to 500.0, "suggestMinChars" to 3.0, "modeEtaBike" to 0.0,
             "photosCacheSec" to 3600.0, "reviewsCacheSec" to 7200.0, "detailsCacheSec" to 300.0, "takeoutGapMs" to 1000.0,
         )
         assertEquals(15.0, AmbientDials.minZoom(t), 0.0)
@@ -51,7 +51,7 @@ class MapAskDialsTest {
         assertFalse(AmbientDials.prefetch(t))
         assertEquals(500L, SuggestDials.debounceMs(t))
         assertEquals(3, SuggestDials.minChars(t))
-        assertFalse(ModeEtaDials.on(TravelMode.TRANSIT, t))
+        assertFalse(ModeEtaDials.on(TravelMode.BICYCLE, t))
         assertTrue(ModeEtaDials.on(TravelMode.WALK, t))
         assertEquals(3_600_000L, PlaceCacheDials.photosMs(t))
         assertEquals(7_200_000L, PlaceCacheDials.reviewsMs(t))

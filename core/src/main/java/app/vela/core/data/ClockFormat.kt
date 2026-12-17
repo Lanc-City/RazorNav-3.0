@@ -35,6 +35,7 @@ object ClockFormat {
                 null, java.time.format.FormatStyle.SHORT, java.time.chrono.IsoChronology.INSTANCE, locale,
             )
         }.getOrNull()?.takeIf { lp -> lp.any { it in (if (use24h) "Hk" else "hK") } }?.let(::plainDayPeriod)
+            ?.replace('\u202F', ' ')
             ?: if (use24h) "HH:mm" else "h:mm a"
         return when {
             date.isEmpty() -> time

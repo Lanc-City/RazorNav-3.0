@@ -293,11 +293,6 @@ private fun savedPinSize(sc: Float): Expression = Expression.interpolate(
     Expression.stop(SAVED_PIN_FAR_ZOOM, SAVED_PIN_SCALE * SAVED_PIN_FAR_SCALE * sc),
     Expression.stop(SAVED_PIN_FULL_ZOOM, SAVED_PIN_SCALE * sc),
 )
-// Street View pose: the open pano's position + live view direction (a rotating cone, pegman-style),
-// shown while the half-screen pano viewer is up so the map underneath says where you're looking.
-private const val SV_SRC = "vela-sv-src"
-private const val SV_LAYER = "vela-sv"
-private const val SV_IMG = "vela-sv-img"
 private const val MARKER_INDEX_PROP = "vela-marker-index"
 // Ambient Google POIs — small category dots (reusing PoiIcons' `vela-poi-<group>` images), the
 // "Google for the businesses" layer that replaces the OSM business POIs on the bare browse map.
@@ -557,7 +552,6 @@ private var lastAppliedSavedPins: List<SavedPin>? = null // saved-place pins (is
 private var lastAccuracyLoc: LatLng? = null
 private var lastAccuracyM: Float? = null
 private var parkingApplied = false // distinguishes "never applied" from "applied null"
-private var lastAppliedSvPose: DoubleArray? = null // Street View pose identity-gate (same pattern)
 private var lastAppliedControls: List<app.vela.core.data.TrafficControl>? = null
 // The drawn light or stop sign the turn bubble shows in its text (TurnCallout.controlAt), left out
 // of the controls layer while the bubble is up.
@@ -585,10 +579,6 @@ private var lastPoiFuelOnly: Boolean? = null // identity-gate the nav gas-statio
 // because there are no ambient places to hide against.
 private var openHiddenIds: Set<String> = emptySet()
 private var openDisplacedIds: Set<String> = emptySet()
-/** Open places that are another copy of a drawn bike-share station ([hideBikeTwins]). */
-private var openBikeTwinIds: Set<String> = emptySet()
-private var lastBikeTwinPassMs = 0L
-private var lastBikeTwinZoom = -1
 private const val DEDUPE_NAME_M = 80.0 // agreeing names within this range = the same business, twice
 // The SAME name (after normalizing) reaches farther: Overture often pins a store at its parcel's
 // centroid, out in the parking lot, which put a chain's second copy past 80 m (user 2026-09-17).
@@ -707,38 +697,8 @@ private const val NAV_PLACES_HOLD_MS = 7000L
 
 /** Re-apply the id exclusions (and the drive-nav fuel-only rule) to the open places layers
  *  (icons + dots) without rebuilding them. */
-/** The open places that are another copy of a drawn bike-share station: a bike rental or bike
- *  share place within [BikeShareStations.TWIN_M] of one leaves the open icon and dot layers, the
- *  station's live counts standing in for it (SPEC 8, Bike-share stations). Reads only the loaded
- *  tiles, through a native filter on the class, so it runs again as tiles load ([onCameraRest]). */
-private fun hideBikeTwins(style: Style, stations: List<app.vela.core.data.transit.Transitous.BikeStation>) {
-    lastBikeTwinPassMs = android.os.SystemClock.uptimeMillis()
-    val next = if (stations.isEmpty()) emptySet() else {
-        val bike = Expression.`in`(Expression.get("class"), Expression.literal(BikeShareStations.OPEN_TWIN_CLASSES))
-        val out = HashSet<String>()
-        style.sources.filter { it.id.startsWith("vela-places-src-") }.forEach { src ->
-            runCatching { (src as? VectorSource)?.querySourceFeatures(arrayOf("places"), bike) }.getOrNull()?.forEach { f ->
-                val id = f.getStringProperty("id") ?: return@forEach
-                val pt = f.geometry() as? Point ?: return@forEach
-                if (BikeShareStations.nearStation(LatLng(pt.latitude(), pt.longitude()), stations)) out += id
-            }
-        }
-        out
-    }
-    if (next != openBikeTwinIds) {
-        android.util.Log.i("VelaTransit", "bike share: ${next.size} open places hidden as copies of drawn stations")
-        openBikeTwinIds = next
-        applyOpenPlacesHidden(style)
-    }
-}
-
-/** The basemap's own bike rental points leave its icon tiers while bike-share stations are drawn:
- *  the tiers show only where no open places archive covers the view, and carry no id to hide one
- *  point by. Read by [applyPoiTierFilters], the car map's too. */
-@Volatile internal var poiTiersSkipBikeRental = false
-
 private fun applyOpenPlacesHidden(style: Style) {
-    val ids = openHiddenIds + openDisplacedIds + openBikeTwinIds
+    val ids = openHiddenIds + openDisplacedIds
     val byId: Expression? = if (ids.isEmpty()) null
     else Expression.not(Expression.`in`(Expression.get("id"), Expression.literal(ids.toTypedArray<Any>())))
     val civic: Expression? = if (!placesHideCivic) null
@@ -975,15 +935,6 @@ fun VelaMapView(
     onDrawRemove: (index: Int) -> Unit = {}, // a drawn point tapped
     onSavedPinTap: (index: Int) -> Unit = {},
     onParkingTap: () -> Unit = {},
-    // Street View pose while the half-screen pano viewer is open: [lat, lng, compassYawDeg].
-    // Draws the rotating view cone at the pano and eases the camera there on each pano hop.
-    svPose: DoubleArray? = null,
-    // Height (px) of the Street View pane covering the top of the screen: applied as camera TOP
-    // padding while the viewer is open so the pose puck centers in the VISIBLE strip below it.
-    svTopInsetPx: Int = 0,
-    // Tap on the mini-map while Street View is open = "take me there": the viewer jumps to the
-    // nearest pano at the tapped point. Pre-empts all POI/pin tap resolution while the pane is up.
-    onSvMapTap: (LatLng) -> Unit = {},
     ambientPois: List<MapMarker> = emptyList(),
     onAmbientTap: (index: Int) -> Unit = {},
     onTransitStopTap: (app.vela.core.data.transit.Transitous.MapStop) -> Unit = {},
@@ -1011,8 +962,6 @@ fun VelaMapView(
     flockCameras: List<app.vela.core.data.AlprCamera> = emptyList(), // ALPR/Flock cameras drawn at high zoom
     speedCameras: List<app.vela.core.data.SpeedCamera> = emptyList(), // fixed radar cameras (issue #229)
     transitStops: List<app.vela.core.data.transit.Transitous.MapStop> = emptyList(), // canonical GTFS stops at street zoom
-    bikeStations: List<app.vela.core.data.transit.Transitous.BikeStation> = emptyList(), // bike-share stations, empty while the layer is off
-    onBikeStationTap: (app.vela.core.data.transit.Transitous.BikeStation) -> Unit = {},
     navBannerBottomPx: Int = 0, // measured screen-Y of the maneuver banner's bottom edge; drops the compass below it during nav
     navBarTopPx: Float = 0f, // the nav bar's top edge in window px (0 = unknown); passed street bubbles fade out above it
     // Compass tap: return true to CONSUME (nav uses it to toggle heading-up/north-up); false runs
@@ -1033,16 +982,6 @@ fun VelaMapView(
     dpadController: MapDpadController? = null, // key-driven pan/zoom/select for D-pad-only devices (docs/dpad.md)
     modifier: Modifier = Modifier,
 ) {
-    // The Bike tab's expanded bike-share trip draws like a transit preview (SPEC 8, Bike share in
-    // directions). It comes from a holder because MapScreen takes no new parameter; the view
-    // model empties the holder whenever the Bike tab is not on screen. While it is open the bike
-    // route, its alternates and their time bubbles stand aside: dotted like a walk, the route
-    // read as part of the trip it lay under.
-    val bikeSharePreview = BikeShareTripsShown.preview.value
-    @Suppress("NAME_SHADOWING") val transitPreview = transitPreview ?: bikeSharePreview
-    @Suppress("NAME_SHADOWING") val routePolyline = if (bikeSharePreview != null) emptyList() else routePolyline
-    @Suppress("NAME_SHADOWING") val alternates = if (bikeSharePreview != null) emptyList() else alternates
-    @Suppress("NAME_SHADOWING") val routeBubbles = if (bikeSharePreview != null) emptyList() else routeBubbles
     val context = LocalContext.current
     val density = LocalDensity.current
     // Push MapLibre's compass below the status bar (it defaults to the top-right corner, which sits
@@ -1105,8 +1044,6 @@ fun VelaMapView(
     val poiTap = rememberUpdatedState(onPoiTap)
     val openPlaceTap = rememberUpdatedState(onOpenPlaceTap)
     val mapTap = rememberUpdatedState(onMapTap)
-    val svMapTap = rememberUpdatedState(onSvMapTap)
-    val svActive = rememberUpdatedState(svPose != null)
     val markerTap = rememberUpdatedState(onMarkerTap)
     val markersNow = rememberUpdatedState(markers)
     // The view to return to when a place opened from the results closes, and the tapped result
@@ -1117,8 +1054,6 @@ fun VelaMapView(
     val ambientTap = rememberUpdatedState(onAmbientTap)
     val transitStopTap = rememberUpdatedState(onTransitStopTap)
     val transitStopsNow = rememberUpdatedState(transitStops)
-    val bikeStationTap = rememberUpdatedState(onBikeStationTap)
-    val bikeStationsNow = rememberUpdatedState(bikeStations)
     val parkingTap = rememberUpdatedState(onParkingTap)
     val cameraIdle = rememberUpdatedState(onCameraIdle)
     val longPress = rememberUpdatedState(onMapLongPress)
@@ -1599,8 +1534,6 @@ fun VelaMapView(
     var lastRecenterTick by remember { mutableStateOf(if (startFramed) recenterTick else -1) }
     var lastFittedMarkersKey by remember { mutableStateOf<Int?>(null) }
     var lastPreviewTarget by remember { mutableStateOf<LatLng?>(null) }
-    // The last Street View pano POSITION the camera eased to - re-ease on a walk, not per yaw frame.
-    var lastSvPos by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The last fix we actually re-pointed the nav camera at, so we can skip the
     // redundant re-animations that make the follow shimmer/lag (see the nav branch).
     var lastNavTarget by remember { mutableStateOf<LatLng?>(null) }
@@ -2398,7 +2331,6 @@ fun VelaMapView(
         // is filtered out of both tiers the moment the tap resolved, and stays out across restarts.
         openHiddenIds = hiddenOpenPlaceIds
         openDisplacedIds = emptySet() // fresh sources/style: the dedupe recomputes on its next pass
-        openBikeTwinIds = emptySet()
         val hiddenFilter = if (hiddenOpenPlaceIds.isEmpty()) null else Expression.not(
             Expression.`in`(Expression.get("id"), Expression.literal(hiddenOpenPlaceIds.toTypedArray<Any>())),
         )
@@ -2794,23 +2726,6 @@ fun VelaMapView(
         val style = styleRef ?: return@LaunchedEffect
         runCatching { ensureTransitLines(style, if (transitOn && !driveNavNow) transitLines else emptyList(), transitMetro, transitTrains, darkTheme) }
         runCatching { ensureTransit(style, transitOn, accentMetro, accentTrains) }
-    }
-    // Bike-share stations (SPEC 8): their own source and layer, rebuilt on a new style or theme.
-    LaunchedEffect(bikeStations, styleRef, darkTheme, amoled, poiIconScale, poiLabelScale) {
-        val style = styleRef ?: return@LaunchedEffect
-        runCatching {
-            BikeShareMapLayer.apply(context, style, bikeStations, darkTheme, amoled, poiIconScale, poiLabelScale, below = TRANSIT_STOPS_LAYER)
-        }
-        // Other copies of the drawn stations step aside: the basemap's bike rental points, and
-        // the open places near a station, now and once the tiles under them have loaded.
-        val skipTiers = bikeStations.isNotEmpty()
-        if (skipTiers != poiTiersSkipBikeRental) {
-            poiTiersSkipBikeRental = skipTiers
-            runCatching { applyPoiTierFilters(style, lastPoiFuelOnly ?: false) }
-        }
-        runCatching { hideBikeTwins(style, bikeStations) }
-        kotlinx.coroutines.delay(2_000)
-        runCatching { hideBikeTwins(style, bikeStations) }
     }
     // The shape being drawn is the last of `shapes` once it has two points (MapSurface appends it).
     // It draws from a source of its own, so a dragged point uploads that one shape: on one shared
@@ -3971,18 +3886,7 @@ fun VelaMapView(
                     navPuck.displayBearing = if (navPuck.displayBearing.isNaN()) chordBrg
                         else smoothBearing(navPuck.displayBearing, chordBrg, dtEase, 0.3f)
                 }
-                // Nav smoothness trace (issue #251, Settings > Diagnostics, off by default): one
-                // row per frame of the numbers behind the camera, so a real drive can be diagnosed
-                // instead of a simulated one. No-op unless the user turned it on; carries no
-                // position data (see NavTrace).
-                if (app.vela.diag.NavTrace.active(android.os.SystemClock.elapsedRealtime())) {
-                    app.vela.diag.NavTrace.record(
-                        android.os.SystemClock.elapsedRealtime(), navPuck.progressM, navPuck.speed,
-                        win, chordBrg, navPuck.displayBearing,
-                        mapRef?.cameraPosition?.bearing ?: Double.NaN, dtE,
-                        gyroRate?.toFloat() ?: Float.NaN, navPuck.holdAtM, navPuck.camChord,
-                    )
-                }
+
                 navPuck.drawn = pt // the camera follows this smoothed point, not the raw fix
                 // While the Compose overlay draws the puck the symbol layer is hidden, so the
                 // per-frame source upload is pure waste (review 2026-09-06); dropPuckOverlay
@@ -4665,12 +4569,6 @@ fun VelaMapView(
                 // docs/dpad.md.)
                 val handleTap = handleTap@{ tapped: MLLatLng ->
                     mapTap.value()
-                    // Street View open: a mini-map tap means "take me there" - hand the location
-                    // to the viewer and skip every other tap resolution (POIs, pins, labels).
-                    if (svActive.value) {
-                        svMapTap.value(LatLng(tapped.latitude, tapped.longitude))
-                        return@handleTap true
-                    }
                     // Drawing a shape: every tap is its next point, nothing else resolves.
                     if (drawActive.value) {
                         drawTap.value(LatLng(tapped.latitude, tapped.longitude))
@@ -4789,15 +4687,6 @@ fun VelaMapView(
                         .minByOrNull(::screenDist2)
                     // The stop wins only when it really is the icon under the finger.
                     val business = listOfNotNull(amb, hit).minByOrNull(::screenDist2)
-                    // A bike-share station competes the same way, with the businesses and the stop.
-                    val bikeHit = feats.filter { it.hasProperty(BikeShareMapLayer.KEY_PROP) }.minByOrNull(::screenDist2)
-                    if (bikeHit != null && (business == null || screenDist2(bikeHit) < screenDist2(business)) &&
-                        (gtfsStop == null || screenDist2(bikeHit) <= screenDist2(gtfsStop))
-                    ) {
-                        val key = bikeHit.getStringProperty(BikeShareMapLayer.KEY_PROP)
-                        bikeStationsNow.value.firstOrNull { it.key == key }
-                            ?.let { st -> bikeStationTap.value(st); return@handleTap true }
-                    }
                     if (gtfsStop != null && (business == null || screenDist2(gtfsStop) < screenDist2(business))) {
                         transitStopsNow.value.getOrNull(gtfsStop.getNumberProperty(TRANSIT_STOP_INDEX_PROP).toInt())
                             ?.let { st -> transitStopTap.value(st); return@handleTap true }
@@ -5170,15 +5059,6 @@ fun VelaMapView(
                 fun onCameraRest() {
                     idleEvents[0]++
                     zoomSettling[0] = false
-                    // Bike-share twins in the open places tiles that loaded with this view: at most
-                    // every 3 s, or at once on a new whole zoom (new tiles).
-                    if (bikeStationsNow.value.isNotEmpty()) {
-                        val z = map.cameraPosition.zoom.toInt()
-                        if (z != lastBikeTwinZoom || android.os.SystemClock.uptimeMillis() - lastBikeTwinPassMs > 3_000) {
-                            lastBikeTwinZoom = z
-                            map.style?.let { st -> runCatching { hideBikeTwins(st, bikeStationsNow.value) } }
-                        }
-                    }
                     // "Keep north up": whatever turned the map (a restored camera, an animation that
                     // carried a bearing), it goes back to north once the camera rests. A following
                     // drive camera is left to its ticker, which eases to north itself.
@@ -5865,7 +5745,7 @@ fun VelaMapView(
                 navPuck.fixCourse = myBearing.toDouble(); navPuck.fixCourseV = mySpeedRaw.toDouble()
                 navPuck.fixCourseAtMs = now - fixAgeMs
             }
-            app.vela.diag.NavTrace.fix(now, m, navPuck.speed, fixAgeMs, accepted)
+
             if (accepted) navPuck.speedAtAccept = navPuck.speed
         } else if (navMode && newFix && navPuck.engaged) {
             navPuck.lastFixLoc = myLocation
@@ -6030,7 +5910,7 @@ fun VelaMapView(
                 }
                 if (satelliteOn) applySatelliteLabels(style) else sinkWaterLabels(style)
                 emphasizeShields(context, style)
-                applyData(map, style, context, darkTheme, ambientCoversView, routePolyline, routeColor, routeDashed, routeTrafficSpans, alternates, altColor, markers, ambientPois, trafficControls, flockCameras, speedCameras, transitStops, mePaint, meBearing, myAccuracyM, locationStale, previewTarget, routeProgress, navMode, navDriveMode, driveLive, parkingSpot, savedPins, poisEnabled, svPose)
+                applyData(map, style, context, darkTheme, ambientCoversView, routePolyline, routeColor, routeDashed, routeTrafficSpans, alternates, altColor, markers, ambientPois, trafficControls, flockCameras, speedCameras, transitStops, mePaint, meBearing, myAccuracyM, locationStale, previewTarget, routeProgress, navMode, navDriveMode, driveLive, parkingSpot, savedPins, poisEnabled)
                 ensureSatellite(style, satelliteOn)
                 ensureNavRoadLabels(style, driveLive, darkTheme, context.resources.displayMetrics.density, navLabelExclude)
                 // The traffic raster is Google's tile server; off entirely without Google, and
@@ -6044,7 +5924,7 @@ fun VelaMapView(
             }
         } else {
             styleRef?.let {
-                applyData(map, it, context, darkTheme, ambientCoversView, routePolyline, routeColor, routeDashed, routeTrafficSpans, alternates, altColor, markers, ambientPois, trafficControls, flockCameras, speedCameras, transitStops, mePaint, meBearing, myAccuracyM, locationStale, previewTarget, routeProgress, navMode, navDriveMode, driveLive, parkingSpot, savedPins, poisEnabled, svPose)
+                applyData(map, it, context, darkTheme, ambientCoversView, routePolyline, routeColor, routeDashed, routeTrafficSpans, alternates, altColor, markers, ambientPois, trafficControls, flockCameras, speedCameras, transitStops, mePaint, meBearing, myAccuracyM, locationStale, previewTarget, routeProgress, navMode, navDriveMode, driveLive, parkingSpot, savedPins, poisEnabled)
                 // AUDIT FIX 3e (2026-07-15): the ensure* helpers are idempotent but each call
                 // probes the style over JNI (getLayer/getSource) - per recomposition, that's
                 // four probe sets during every camera flight for nothing. They only need to run
@@ -6066,26 +5946,6 @@ fun VelaMapView(
         }
 
         if (previewTarget == null) lastPreviewTarget = null
-        // Street View open: ease the map under the half-screen viewer to the pano, and again on
-        // each walk (position change) - NOT per yaw frame; the cone rotation is data-driven.
-        // Top padding shifts the optical center into the visible strip below the pane, so the
-        // pose puck sits CENTERD in the mini-map (a plain center puts it under/behind the pane).
-        if (svPose != null) {
-            val pos = svPose[0] to svPose[1]
-            if (pos != lastSvPos) {
-                if (lastSvPos == null) map.setPadding(0, svTopInsetPx, 0, 0)
-                lastSvPos = pos
-                flightDepth[0]++
-                map.animateCamera(
-                    CameraUpdateFactory.newLatLngZoom(MLLatLng(svPose[0], svPose[1]), 17.5),
-                    600,
-                    flightCb(),
-                )
-            }
-        } else if (lastSvPos != null) {
-            lastSvPos = null
-            map.setPadding(cameraLeftInsetPx, 0, 0, cameraBottomInsetPx) // hand padding back to the sheet logic
-        }
         // Shift the map's optical center up by the bottom-sheet height so the
         // focused pin sits in the *visible* strip above the place sheet instead of
         // being hidden behind it. Padding is the map's single source of truth, so
@@ -6100,9 +5960,7 @@ fun VelaMapView(
             // yanking the map back to the tapped place and zooming out after you'd panned away.
             val grew = insetKey > lastInsetPx
             lastInsetPx = insetKey
-            // While Street View owns the camera padding (top inset), don't clobber it here -
-            // the SV close path restores the sheet padding itself.
-            if (svPose == null) map.setPadding(cameraLeftInsetPx, 0, 0, cameraBottomInsetPx)
+            map.setPadding(cameraLeftInsetPx, 0, 0, cameraBottomInsetPx)
             // Not while a route is up: the route fit re-frames for the new inset itself, and a
             // nulled target made the NEXT frame fly to the selected place, canceling that fit
             // (the chooser's "Compare routes" swap landed zoomed in on the destination, 2026-09-17).
@@ -6335,7 +6193,7 @@ fun VelaMapView(
                 }
             }
 
-            resultsView != null && !navMode && svPose == null -> {
+            resultsView != null && !navMode -> {
                 // The results are framed already: the view they had is the one coming back.
                 if (frameMarkers) lastFittedMarkersKey = markerFitKey(markers)
                 flightDepth[0]++
@@ -6967,22 +6825,6 @@ private fun ensureLayers(style: Style, painted: Boolean) {
             ),
         )
     }
-    // Street View pose: a view-direction cone at the open pano, rotating with the viewer's compass
-    // (pegman-style). Rotation is data-driven off the feature's "yaw", so each drag frame is one
-    // cheap setGeoJson - no layer property churn.
-    if (style.getImage(SV_IMG) == null) style.addImage(SV_IMG, svConeBitmap())
-    if (style.getSource(SV_SRC) == null) {
-        style.addSource(GeoJsonSource(SV_SRC, GeoJsonOptions().withMaxZoom(12)))
-        style.addLayer(
-            SymbolLayer(SV_LAYER, SV_SRC).withProperties(
-                PropertyFactory.iconImage(SV_IMG),
-                PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true),
-                PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-                PropertyFactory.iconRotate(Expression.get("yaw")),
-            ),
-        )
-    }
     // Ambient Google POIs: small category dots (the same `vela-poi-<group>` images as the OSM POIs,
     // so they read as native map POIs) + a decluttered label. Sits just under the search pins +
     // location dot. Labels themed per-mode in applyLight/applyDark.
@@ -7610,7 +7452,6 @@ internal fun applyPoiTierFilters(style: StyleLayers, fuelOnly: Boolean, namedOnl
     )
     fun tier(id: String, lo: Int, hi: Int?) {
         val parts = mutableListOf(isPoint, Expression.gte(Expression.get("rank"), Expression.literal(lo)), Expression.not(veg))
-        if (poiTiersSkipBikeRental) parts += Expression.neq(Expression.get("class"), Expression.literal("bicycle_rental"))
         if (hi != null) parts += Expression.lt(Expression.get("rank"), Expression.literal(hi))
         if (osmHideBusiness) parts += Expression.not(Expression.`in`(Expression.get("class"), Expression.literal(OSM_BUSINESS_CLASSES)))
         if (osmPoiExclude.isNotEmpty()) parts += Expression.not(Expression.`in`(Expression.get("name"), Expression.literal(osmPoiExclude.toTypedArray<Any>())))
@@ -11397,7 +11238,6 @@ private fun applyData(
     parkingSpot: LatLng? = null,
     savedPins: List<SavedPin> = emptyList(),
     poisEnabled: Boolean = true,
-    svPose: DoubleArray? = null, // Street View pose [lat, lng, compassYawDeg]; null = viewer closed
 ) {
     // A GPX track ride (TrackRide): a route that ends at the loaded track is drawn with the solid
     // line, not the walk/bike dots, and the whole track stays drawn under it, after arrival too.
@@ -11424,21 +11264,6 @@ private fun applyData(
         style.getSourceAs<GeoJsonSource>(PARKING_SRC)?.setGeoJson(fc)
         lastAppliedParking = parkingSpot
         parkingApplied = true
-    }
-    // The Street View pose cone (identity-gated; a fresh pose array only arrives on a pano hop or
-    // roughly per-degree of yaw, so this is a trickle, not per-frame work).
-    if (!(svPose contentEquals lastAppliedSvPose)) {
-        val fc = if (svPose == null) {
-            FeatureCollection.fromFeatures(emptyList<Feature>())
-        } else {
-            FeatureCollection.fromFeature(
-                Feature.fromGeometry(Point.fromLngLat(svPose[1], svPose[0])).apply {
-                    addNumberProperty("yaw", svPose[2])
-                },
-            )
-        }
-        style.getSourceAs<GeoJsonSource>(SV_SRC)?.setGeoJson(fc)
-        lastAppliedSvPose = svPose
     }
     // Saved-place pins (issue #171), identity-gated like the rest. Icon bitmaps are per
     // (icon, color) and added on demand; getImage probes are cheap and a style reload
@@ -12228,37 +12053,6 @@ private fun pinBitmap(): Bitmap {
 }
 
 /** The parking pin: same silhouette as the search pin, teal head with a bold white "P". */
-/** Street View pose marker: the NAV PUCK (white chevron in the navy circle - the same one nav
- *  uses) with a translucent view cone behind it, drawn pointing NORTH (up); the symbol layer
- *  rotates the whole thing by the viewer's live compass yaw (map-aligned), so the chevron and
- *  the cone both aim where you're looking in the pano. */
-private fun svConeBitmap(): Bitmap {
-    val s = 200
-    val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    val cx = s / 2f
-    val cy = s / 2f
-    val cone = Path().apply {
-        moveTo(cx, cy)
-        lineTo(cx - s * 0.30f, cy - s * 0.48f)
-        lineTo(cx + s * 0.30f, cy - s * 0.48f)
-        close()
-    }
-    c.drawPath(
-        cone,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(
-                cx, cy, cx, cy - s * 0.48f,
-                0xCC1A73E8.toInt(), 0x001A73E8, android.graphics.Shader.TileMode.CLAMP,
-            )
-        },
-    )
-    val puck = navPuckBitmap()
-    val half = s * 0.30f // puck diameter ~60% of the canvas, centered
-    c.drawBitmap(puck, null, RectF(cx - half, cy - half, cx + half, cy + half), Paint(Paint.ANTI_ALIAS_FLAG))
-    return bmp
-}
-
 private fun parkingBitmap(): Bitmap {
     val w = 60
     val h = 80

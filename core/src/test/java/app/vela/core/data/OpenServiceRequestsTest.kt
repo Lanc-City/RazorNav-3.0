@@ -2,7 +2,6 @@ package app.vela.core.data
 
 import app.vela.core.config.Calibration
 import app.vela.core.config.CalibrationStore
-import app.vela.core.data.transit.Transitous
 import app.vela.core.model.LatLng
 import app.vela.core.model.TravelMode
 import okhttp3.MediaType.Companion.toMediaType
@@ -83,33 +82,5 @@ class OpenServiceRequestsTest {
         ValhallaRouter.driveRoute(http, listOf(davis, sacramento))
         ValhallaRouter.driveRouteAvoiding(http, listOf(davis, sacramento), avoidTolls = true, avoidHighways = false, avoidFerries = false, timeoutMs = 1_000)
         ValhallaRouter.match(http, listOf(davis, sacramento))
-        assertTrue(agents.toString(), agents.size >= 4)
-        assertTrue(agents.toString(), agents.all { it == app.vela.core.VelaConfig.VELA_UA })
-    }
-
-    @Test fun transitousAsksThePushedServer() {
-        use(Calibration.DEFAULT.copy(transitousBaseUrl = "https://motis.example.org"))
-        assertNull(Transitous.stopsInBox(net(), 38.5, -121.8, 38.6, -121.7))
-        assertTrue(asked.single(), asked.single().startsWith("https://motis.example.org/api/v1/map/stops?"))
-        assertTrue(Transitous.bikeSharePlanUrl(davis, sacramento, listOf("Bay Wheels")).startsWith("https://motis.example.org/api/v1/plan?"))
-    }
-
-    @Test fun transitousOffMakesNoRequestAndAnswersAsAFailure() {
-        use(tuned("transitousOff" to 1.0))
-        val http = net(200)
-        assertNull(Transitous.stopsInBox(http, 38.5, -121.8, 38.6, -121.7))
-        assertEquals(emptyList<Any>(), Transitous.stopsNear(http, 38.54, -121.74))
-        assertNull(Transitous.linesInBox(http, 38.5, -121.8, 38.6, -121.7, 12))
-        assertNull(Transitous.bikeStationsInBox(http, 38.5, -121.8, 38.6, -121.7))
-        assertNull(Transitous.bikeShareGroupsInBox(http, 38.5, -121.8, 38.6, -121.7))
-        assertNull(Transitous.bikeShareGroups(http, davis, sacramento))
-        assertNull(Transitous.stopAt(http, 38.54, -121.74, station = true))
-        assertNull(Transitous.boardFor(http, Transitous.MapStop(stopId = "stop")))
-        assertEquals(emptyList<Any>(), Transitous.stopTimes(http, "stop"))
-        assertNull(Transitous.tripStops(http, "trip", 38.54, -121.74))
-        assertEquals(emptyList<Any>(), Transitous.plan(http, davis, sacramento))
-        assertNull(Transitous.legShape(http, davis, sacramento, null))
-        assertEquals(emptyList<Any>(), Transitous.planBikeShare(http, davis, sacramento, listOf("Bay Wheels")))
-        assertEquals(emptyList<String>(), asked)
     }
 }

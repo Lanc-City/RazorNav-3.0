@@ -22,7 +22,7 @@ dependencies {
 
 android {
     namespace = "app.vela"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         // `-PappId=<id>` builds the app under another package name: the Android Auto ownership
@@ -169,6 +169,12 @@ android {
                 keyPassword = System.getenv("VELA_KEYSTORE_PASSWORD")
             }
         }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     // One APK per chip type (2026-09-23, `-PabiSplits`, turned on in CI by the ABI_SPLITS repo
@@ -185,6 +191,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            val ks = file("${rootDir}/debug.keystore")
+            if (ks.exists()) {
+                signingConfig = signingConfigs.getByName("debugConfig")
+            }
+        }
         release {
             // Always ship release: R8 here is what keeps map scroll/nav smooth
             // (debug builds visibly lag).
@@ -280,8 +292,7 @@ dependencies {
     // infra release). Chromium license (BSD) plus third-party licenses, LICENSE inside the AAR.
     // Maven's cronet-embedded stopped at 143 while Vela claims a current Chrome. Its protobuf is
     // shaded inside (org.chromium.net.internal), so nothing clashes with OsmAnd's.
-    val cronetVersion = providers.gradleProperty("vela.cronetVersion").get()
-    implementation(files("libs/cronet-$cronetVersion.aar"))
+    // Cronet replaced by fallback stub (org.chromium.net.*) so GoogleTransport uses OkHttp cleanly.
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

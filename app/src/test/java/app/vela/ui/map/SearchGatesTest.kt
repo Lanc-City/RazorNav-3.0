@@ -46,11 +46,6 @@ class SearchGatesTest {
         assertFalse(SearchGates.typedRows(MapUiState(query = "Somewhere")))
     }
 
-    @Test fun `street view keeps the results list off the mini map`() {
-        val sv = SearchGates.of(MapUiState(results = results, streetViewLoading = true), false, false)
-        assertFalse(sv.resultsShown); assertFalse(sv.fabChromeOk)
-    }
-
     @Test fun `a collapsed list is the minimized bar, not the sheet`() {
         val g = SearchGates.of(MapUiState(results = results, resultsCollapsed = true), false, false)
         assertFalse(g.resultsShown); assertTrue(g.resultsMinimized); assertFalse(g.mapTargetHidden)

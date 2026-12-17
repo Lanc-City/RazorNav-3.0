@@ -25,11 +25,11 @@ internal enum class BottomOverlay(val slide: Boolean = true) {
             // directionsOpen with !navigating): a drive that began under leftover search results
             // fell through to it, with a Start button that did nothing.
             state.editingStops && state.directionsOpen && !state.navigating && !searchOpen && state.pickOnMap == null -> TRIP_EDITOR
-            state.directionsOpen && !state.navigating && !searchOpen && state.pickOnMap == null && googleStyle && state.travelMode != TravelMode.TRANSIT -> DIRECTIONS
+            state.directionsOpen && !state.navigating && !searchOpen && state.pickOnMap == null && googleStyle -> DIRECTIONS
             state.directionsOpen && !state.navigating && !searchOpen && state.pickOnMap == null -> CLASSIC_DIRECTIONS
-            state.selected != null && !searchOpen && state.pickOnMap == null && state.streetView == null && !state.streetViewLoading -> PLACE
+            state.selected != null && !searchOpen && state.pickOnMap == null -> PLACE
             state.drawing != null || (state.pendingImport != null && state.results.isEmpty() && !searchOpen) -> SHAPES
-            state.results.isNotEmpty() && (!searchOpen || pickingResults) && state.pickOnMap == null && state.streetView == null && !state.streetViewLoading -> RESULTS
+            state.results.isNotEmpty() && (!searchOpen || pickingResults) && state.pickOnMap == null -> RESULTS
             else -> NONE
         }
     }

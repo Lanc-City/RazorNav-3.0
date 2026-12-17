@@ -1,0 +1,6 @@
+{
+  "name": "Vela Maps",
+  "description": "An open-source offline-first map and navigation app for Android",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

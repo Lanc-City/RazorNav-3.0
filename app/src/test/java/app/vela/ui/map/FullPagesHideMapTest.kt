@@ -18,7 +18,6 @@ class FullPagesHideMapTest {
         Triple("ui/place/PlaceSheet.kt", "PhotoGalleryContent", null),
         Triple("ui/place/PlaceSheet.kt", "FullScreenReviewsContent", "atRest"),
         Triple("ui/place/PlaceSheet.kt", "RouteDetailSheet", "app.vela.ui.LocalSheetActive.current"),
-        Triple("ui/place/StreetViewScreen.kt", "StreetViewScreen", "full"),
     )
 
     /** The body of the top-level function [name]: from its declaration to the closing brace at

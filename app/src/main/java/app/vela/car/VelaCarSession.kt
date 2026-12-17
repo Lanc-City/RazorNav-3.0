@@ -47,7 +47,6 @@ class VelaCarSession(private val deps: CarDeps) : Session(), DefaultLifecycleObs
 
     override fun onCreate(owner: LifecycleOwner) {
         CarBridge.live = true
-        app.vela.diag.TripNote.add("car: screen up")
         // The car's text in Vela's language, and in a new one picked on the phone while the car is
         // up: the screen on top draws again (SPEC 9.4). The first pass runs here, inline.
         scope.launch {
@@ -119,10 +118,6 @@ class VelaCarSession(private val deps: CarDeps) : Session(), DefaultLifecycleObs
      */
     private fun carFix(loc: android.location.Location) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (loc.provider == android.location.LocationManager.GPS_PROVIDER && (!loc.hasAccuracy() || loc.accuracy <= 50f)) {
-            val t = (if (loc.elapsedRealtimeNanos != 0L) loc.elapsedRealtimeNanos else loc.time * 1_000_000L) / 1e9
-            app.vela.ui.AutoParking.onFix(t, LatLng(loc.latitude, loc.longitude), if (loc.hasSpeed()) loc.speed.toDouble() else null)
-        }
         if (app.vela.core.location.GuidanceFix.phoneFeeding(now)) return
         val acc = if (loc.hasAccuracy()) loc.accuracy.toDouble() else null
         val sp = if (loc.hasSpeed()) loc.speed.toDouble() else null
@@ -148,11 +143,8 @@ class VelaCarSession(private val deps: CarDeps) : Session(), DefaultLifecycleObs
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
-        // The car's screen going away with the car stopped after a drive: the driver is leaving it.
-        app.vela.ui.AutoParking.leave("car screen disconnected")
         CarBridge.live = false
         CarVoiceHandoff.detach()
-        app.vela.diag.TripNote.add("car: screen gone")
         feedJob?.cancel()
         scope.cancel()
         deps.stopMapRenderer() // the shared map renderer lives for the session; stop its collector here

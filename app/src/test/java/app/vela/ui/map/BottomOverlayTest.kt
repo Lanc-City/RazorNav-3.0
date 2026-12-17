@@ -27,7 +27,6 @@ class BottomOverlayTest {
         val state = MapUiState(selected = place, directionsOpen = true)
         assertEquals(BottomOverlay.DIRECTIONS, overlay(state))
         assertEquals(BottomOverlay.CLASSIC_DIRECTIONS, overlay(state, google = false))
-        assertEquals(BottomOverlay.CLASSIC_DIRECTIONS, overlay(state.copy(travelMode = TravelMode.TRANSIT)))
         assertEquals(BottomOverlay.TRIP_EDITOR, overlay(state.copy(editingStops = true)))
         assertEquals(BottomOverlay.PLACE, overlay(state.copy(directionsOpen = false)))
     }
@@ -39,10 +38,9 @@ class BottomOverlayTest {
         assertEquals(BottomOverlay.PLACE, overlay(state.copy(areaPicking = false)))
     }
 
-    @Test fun `search and street view hide sheets without dropping model data`() {
+    @Test fun `search hides sheets without dropping model data`() {
         val state = MapUiState(selected = place)
         assertEquals(BottomOverlay.NONE, overlay(state, search = true))
-        assertEquals(BottomOverlay.NONE, overlay(state.copy(streetViewLoading = true)))
     }
 
     @Test fun `steps retain their own motion instead of double sliding`() {

@@ -62,7 +62,6 @@ object TripShortcut {
 
     /** The glyph a shortcut starts with: its travel mode. */
     fun defaultIcon(mode: TravelMode): String = when (mode) {
-        TravelMode.TRANSIT -> "transit"
         TravelMode.BICYCLE -> "bike"
         TravelMode.WALK -> "walk"
         else -> "drive"

@@ -24,7 +24,7 @@ object StreamedSpeedLimit {
     /** Reads through [shared], the app's client, counted with the map's own requests. The map's
      *  view model sets it at start; a car session whose process never opened the map sets it too. */
     fun useClient(shared: OkHttpClient) {
-        http = shared.newBuilder().addInterceptor(app.vela.diag.NetCount).addInterceptor(app.vela.offline.ReleaseRedirects).build()
+        http = shared.newBuilder().addInterceptor(app.vela.offline.ReleaseRedirects).build()
     }
 
     private const val SNAP_M = 20.0

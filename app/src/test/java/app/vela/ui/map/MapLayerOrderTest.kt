@@ -119,7 +119,6 @@ class MapLayerOrderTest {
             top(MapLayerOrder.MARKERS, "symbol")
             top("vela-parking", "symbol")
             top("vela-saved", "symbol")
-            top("vela-sv", "symbol")
             below(MapLayerOrder.AMBIENT, "symbol", MapLayerOrder.MARKERS)
             place(L(MapLayerOrder.AMBIENT_DOTS, "circle"), MapLayerOrder.ambientDots(stack))
             place(L(MapLayerOrder.CONTROLS, "symbol"), MapLayerOrder.controls(stack))
@@ -208,7 +207,6 @@ class MapLayerOrderTest {
         fun everything(): Model {
             place(L("vela-transit-lines", "line"), MapLayerOrder.transitLines(stack))
             place(L("vela-transit-labels", "symbol"), MapLayerOrder.transitLabels(stack))
-            place(L("vela-bikeshare", "symbol"), MapLayerOrder.bikeShare(stack, MapLayerOrder.TRANSIT_STOPS))
             var shape = MapLayerOrder.shapes(stack)
             for ((id, type) in listOf("vela-shapes-fill" to "fill", "vela-shapes-draft-fill" to "fill", "vela-shapes-line" to "line", "vela-shapes-draft-line" to "line")) {
                 place(L(id, type), shape)

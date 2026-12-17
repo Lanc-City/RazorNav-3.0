@@ -33,8 +33,8 @@ class TollWarningTest {
         assertFalse(ask(avoidTolls = true, priced = true))
     }
 
-    @Test fun `walking, cycling and transit never ask`() {
-        for (m in listOf(TravelMode.WALK, TravelMode.BICYCLE, TravelMode.TRANSIT)) {
+    @Test fun `walking and cycling never ask`() {
+        for (m in listOf(TravelMode.WALK, TravelMode.BICYCLE)) {
             assertFalse(m.name, ask(mode = m))
             assertFalse(m.name, ask(mode = m, priced = true))
         }

@@ -12,7 +12,7 @@ plugins {
 
 android {
     namespace = "app.vela.baselineprofile"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         minSdk = 28
         targetSdk = 35

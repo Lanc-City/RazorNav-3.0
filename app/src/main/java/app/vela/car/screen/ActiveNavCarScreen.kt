@@ -201,8 +201,6 @@ class ActiveNavCarScreen(carContext: CarContext, private val deps: CarDeps) :
             if (s.paused) androidx.car.app.navigation.model.MessageInfo.Builder(carContext.appString(app.vela.R.string.car_paused)).build()
             else if (off != null) offLineInfo(off, s.nav.backToRoute)
             else ManeuverMapper.routingInfo(next, then, toNextM, imperial, variants, narrow, thenGap, laneShow)
-        // What the car's card shows, for the recorded drive (TripLog `C`), when it changes.
-        if (next != null && !toTrack) app.vela.diag.CardLog.car(s.route, s.nav.stepIndex, next, then, toNextM, narrow, app.vela.ui.CarLanes.on.value, s.paused, thenGap, laneShow)
         // The grade of the trip ahead, as the phone's bar takes it (TripTraffic).
         val tripGrade = s.tripTraffic(android.os.SystemClock.elapsedRealtime(), deps.navSession.trafficStale).grade
         val estimate = ManeuverMapper.destinationEstimate(
@@ -340,7 +338,7 @@ class ActiveNavCarScreen(carContext: CarContext, private val deps: CarDeps) :
             .apply { ManeuverMapper.arrivalIcon()?.let { setImage(it) } }
             .build()
         val strip = ActionStrip.Builder()
-        if (app.vela.ui.ParkingButton.on.value && deps.navSession.travelMode == app.vela.core.model.TravelMode.DRIVE) {
+        if (deps.navSession.travelMode == app.vela.core.model.TravelMode.DRIVE) {
             strip.addAction(
                 Action.Builder()
                     .setTitle(carContext.appString(if (a.parked) app.vela.R.string.car_parking_saved else app.vela.R.string.car_save_parking))

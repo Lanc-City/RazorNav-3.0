@@ -66,12 +66,11 @@ object SuggestDials {
 
 /** The other travel modes' times fetched when directions open (`MapViewModel.prefetchModeEtas`). */
 object ModeEtaDials {
-    /** Dials `modeEtaDrive`, `modeEtaWalk`, `modeEtaBike`, `modeEtaTransit`, each on by default. */
+    /** Dials `modeEtaDrive`, `modeEtaWalk`, `modeEtaBike`, each on by default. */
     fun key(mode: TravelMode): String = when (mode) {
         TravelMode.DRIVE -> "modeEtaDrive"
         TravelMode.WALK -> "modeEtaWalk"
-        TravelMode.BICYCLE -> "modeEtaBike"
-        TravelMode.TRANSIT -> "modeEtaTransit"
+        else -> "modeEtaBike"
     }
 
     fun on(mode: TravelMode, t: TuneRead = AppTune::value): Boolean = t.switch(key(mode), true)

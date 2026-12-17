@@ -162,8 +162,11 @@ object KeepUpdating {
     }
 
     private fun readPlatform(pm: PackageManager): Boolean? =
-        if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
-            runCatching { pm.packageInstaller.developerVerificationServiceProvider != null }.getOrNull()
+        if (Build.VERSION.SDK_INT >= 36) {
+            runCatching {
+                val installer = pm.packageInstaller
+                installer.javaClass.getMethod("getDeveloperVerificationServiceProvider").invoke(installer) != null
+            }.getOrNull()
         } else {
             null
         }

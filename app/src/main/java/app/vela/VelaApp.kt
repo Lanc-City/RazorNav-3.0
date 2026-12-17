@@ -3,11 +3,9 @@ package app.vela
 import android.app.Application
 import android.content.Context
 import app.vela.core.diag.DiagLog
-import app.vela.diag.CrashCatcher
 import app.vela.ui.AppLocale
 import app.vela.ui.Onboarding
 import app.vela.ui.Traffic
-import app.vela.ui.TransitLayer
 import app.vela.ui.Units
 import app.vela.ui.theme.AppTheme
 import app.vela.ui.theme.DynamicColor
@@ -63,7 +61,6 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         app.vela.ui.MemoryPressure.dispatch(level)
-        app.vela.diag.TripNote.add("memory: the system asked for memory back (level $level)")
         if (app.vela.ui.MemoryPressure.isSevere(level)) {
             runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
         }
@@ -108,7 +105,6 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.web.SessionRotation.init(this)
         app.vela.web.GoogleStanding.init(this)
         app.vela.web.GoogleTelemetry.init(this)
-        app.vela.diag.GoogleUsageStore.init(this) // Settings > Privacy > Requests to Google
         // adb-only: `setprop debug.vela.tune.feedDump 1` saves raw review-feed replies to
         // Android/data/app.vela/files/feeddump/ (ReviewFeedDebug). Never on otherwise.
         if (app.vela.ui.AppTune.localOn("feedDump")) {
@@ -148,18 +144,11 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
             val (w, h) = app.vela.core.data.google.BrowserViewport.choice(idx)
             app.vela.core.data.google.BrowserViewport.set(w, h)
         }
-        app.vela.ui.Clock24.refresh(this) // the 12/24-hour clock setting (issue #357); MainActivity refreshes it on resume
-        app.vela.core.data.transit.Transitous.durationFormatter = { secs -> app.vela.ui.formatDuration(secs.toDouble()) }
-        app.vela.core.i18n.DelayText.formatter = { min ->
-            if (min > 0) getString(R.string.transit_min_late, min) else getString(R.string.transit_min_early, -min)
-        }
+
         AppTheme.init(this)
         DynamicColor.init(this)
         AppLocale.init(this) // resolve the app language (system default) → drives the nav-text locale
         Traffic.init(this)
-        TransitLayer.init(this)
-        app.vela.ui.BikeShareLayer.init(this) // bike-share stations, off by default (SPEC 8)
-        app.vela.ui.BikeShareTrips.init(this) // bike-share trips in transit directions, off by default (SPEC 8)
         app.vela.ui.SatelliteLayer.init(this) // persisted satellite-imagery toggle
         app.vela.ui.LayersButton.init(this) // persisted show/hide of the map layers button
         app.vela.ui.MapTilt.init(this) // two-finger tilt on/off (issue #627)
@@ -167,7 +156,6 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.NorthLock.init(this) // Settings > Map "Keep north up"
         app.vela.ui.PopularTimesHint.init(this) // the popular-times placeholder (issue #904)
         app.vela.ui.TurnWithTravel.init(this) // Settings > Map "Turn the map as you drive" (issue #905)
-        app.vela.ui.ParkingButton.init(this) // parking button shown with no spot saved (issue #626)
         app.vela.ui.CarPhoneMap.init(this) // Settings > Android Auto "Show the map on the phone too"
         app.vela.ui.LinkAction.init(this) // what a location link from another app does (discussion #640)
         app.vela.ui.StartView.init(this) // where the map opens, and the view picked for it
@@ -184,7 +172,6 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.TollTransponder.init(this) // a toll shown on a route leaves out the no-transponder fee, off by default
         app.vela.ui.TollWarning.init(this) // Start asks before a drive with tolls (issue #909), off by default
         app.vela.ui.GooglePinLookup.init(this) // a dropped pin's address from Google, on by default
-        app.vela.ui.BikeSafe.init(this) // bike routes prefer lanes and quiet streets (issue #401), on by default
         // The chooser's sticky avoid toggles, for the nav session's own fetches from the first
         // drive on (a resumed drive or an Android Auto start never opens the phone's chooser).
         getSharedPreferences("vela_settings", MODE_PRIVATE).let { p ->
@@ -272,16 +259,11 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.RoutePicker.init(this)
         app.vela.ui.VoiceSearch.init(this)
         app.vela.ui.ContactsSearch.init(this) // contacts-in-search toggle (issue #243)
-        app.vela.diag.NavTrace.init(this) // opt-in nav smoothness trace (issue #251)
         app.vela.ui.GyroTurn.init(this) // the drive arrow turned by the gyroscope (Diagnostics)
-        app.vela.ui.AutoParking.init(this) // "Save where I park" (Settings > Map)
         app.vela.ui.MapLook.init(this) // which OpenFreeMap look the basemap loads (issue #750); before MapFonts
         app.vela.ui.map.MapFonts.init(this) // Roboto basemap glyphs (cached patched style + async refresh)
         Onboarding.init(this)
         app.vela.ui.WhatsNew.init(this)
-        // Persist any fatal crash (stack trace + breadcrumbs) so it survives the
-        // restart and can be exported from Settings → Diagnostics next launch.
-        CrashCatcher.install(this) { diag.snapshot() }
     }
 
     private companion object {

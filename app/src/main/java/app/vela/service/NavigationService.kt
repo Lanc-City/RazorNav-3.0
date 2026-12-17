@@ -473,7 +473,7 @@ class NavigationService : Service() {
     }
 
     companion object {
-        /** The drive's notification channels, also used by transit guidance ([TransitGuideService]). */
+        /** The drive's notification channels. */
         fun ensureNavChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

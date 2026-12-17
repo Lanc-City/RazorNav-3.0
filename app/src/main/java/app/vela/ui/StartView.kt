@@ -106,7 +106,7 @@ object StartView {
     private fun settings(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
     private fun location(c: Context) = c.getSharedPreferences("vela_location", Context.MODE_PRIVATE)
     private const val KEY_MODE = "start_view"
-    // "loc" in the name keeps the picked view out of SettingsDump's line.
+    // Last-picked start view key.
     private const val KEY_PLACE = "start_view_loc"
     private const val KEY_LAST = "last_view"
 }

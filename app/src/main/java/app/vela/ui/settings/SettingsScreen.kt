@@ -22,7 +22,6 @@ import app.vela.ui.settings.sections.AppearanceSettingsScreen
 import app.vela.ui.settings.sections.BackupSettingsScreen
 import app.vela.ui.settings.sections.PrivacySettingsScreen
 import app.vela.ui.settings.sections.PerformanceSettingsScreen
-import app.vela.ui.settings.sections.DiagnosticsSettingsScreen
 import app.vela.ui.settings.sections.MapSettingsScreen
 import app.vela.ui.settings.sections.NavigationSettingsScreen
 import app.vela.ui.settings.sections.OfflineSettingsScreen
@@ -120,7 +119,6 @@ fun SettingsScreen(vm: MapViewModel, navController: androidx.navigation.NavHostC
                         SettingsSection.SAVED_PLACES -> SavedPlacesSettingsScreen(vm, onBack = toHub, onCloseSettings = close)
                         SettingsSection.PRIVACY -> PrivacySettingsScreen(vm, onBack = toHub)
                         SettingsSection.PERFORMANCE -> PerformanceSettingsScreen(onBack = toHub)
-                        SettingsSection.DIAGNOSTICS -> DiagnosticsSettingsScreen(vm, onBack = toHub, onCloseSettings = close)
                         SettingsSection.BACKUP -> BackupSettingsScreen(onBack = toHub)
                         SettingsSection.ABOUT -> AboutSettingsScreen(vm, onBack = toHub)
                     }

@@ -4,12 +4,6 @@
     <!-- Location is AOSP-only (LocationManager); no Play Services needed. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- "Save where I park" > "Also when the car's Bluetooth disconnects" (AutoParking), off by
-         default; both are asked only when that switch is turned on. Nearby devices tells a car's
-         Bluetooth from headphones; location all the time takes the fix when Vela is closed. -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -282,13 +276,6 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- Transit guidance with the phone in a pocket (issue #880): the leg in hand in the shade,
-             a heads-up at the stop before yours, and the fixes that advance the legs. -->
-        <service
-            android:name=".service.TransitGuideService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
         <!-- Refcounted keeper that holds the process foreground-important while any long
              download (voice model, region graph, place pack, update APK) is in flight, so
              backgrounding or swiping the app away no longer kills it (issue #212). -->
@@ -330,27 +317,6 @@
         <meta-data
             android:name="android.telephony.PROPERTY_SATELLITE_DATA_OPTIMIZED"
             android:value="${applicationId}" />
-
-        <!-- The car's Bluetooth disconnecting, for "Save where I park" (CarBluetoothReceiver). The
-             broadcast is protected: only the system sends it. -->
-        <receiver
-            android:name=".ui.CarBluetoothReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
-            </intent-filter>
-        </receiver>
-        <!-- Developer commands over adb (SPEC 14.2). DUMP is held by the adb shell; an installed
-             app gets it only from adb or the system image. Silent unless the adb-only switch
-             debug.vela.tune.devCommands is 1. -->
-        <receiver
-            android:name=".diag.DevCommandReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP">
-            <intent-filter>
-                <action android:name="app.vela.DEV" />
-            </intent-filter>
-        </receiver>
     </application>
 
 </manifest>

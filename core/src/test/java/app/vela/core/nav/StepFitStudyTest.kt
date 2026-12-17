@@ -17,7 +17,7 @@ class StepFitStudyTest {
         var blocks = 0; var changed = 0; var off0 = 0; var off1 = 0; var turns = 0
         files.forEachIndexed { fi, f ->
             TripLog.parse(f.readText()).segments.forEachIndexed { bi, seg ->
-                val r = seg.route
+                val r = seg.route ?: return@forEachIndexed
                 val res = StepFit.fit(r)
                 val a = StepFit.turnsOffBend(r); val b = StepFit.turnsOffBend(res.route)
                 val t = r.maneuvers.count { it.type in setOf(ManeuverType.TURN_LEFT, ManeuverType.TURN_RIGHT, ManeuverType.SHARP_LEFT, ManeuverType.SHARP_RIGHT) }
